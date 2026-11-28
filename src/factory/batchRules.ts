@@ -2,7 +2,8 @@
  * 批量编辑: 规则模型、规则类型表、图标选择器类型表
  */
 import type { FactoryBlueprint } from '../blueprint/factory/factoryTypes'
-import { batchUp, changeRectType, editAutoOrbit, editFilter, editRecipe, editStationItems, horizontalOffset, verticalOffset } from './blueprintEdit.js'
+import { batchUp, changeRectType, editAutoOrbit, editFilter, editRecipe, editStationItems, horizontalOffset, verticalOffset, downLab } from './blueprintEdit.js'
+import { mirrorBlueprint } from './mirror.js'
 import { recipeData } from '../data/recipesData.js'
 import { itemName } from '../data/itemsData.js'
 import { ICON_CATEGORIES, recipeCategoriesAll, recipeCategoriesOfType } from './icon/iconCatalog'
@@ -186,6 +187,14 @@ export const BATCH_RULE_TYPES: BatchRuleType[] = [
     values: () => ({}),
     run: (blueprint) => editAutoOrbit(blueprint),
   },
+  {
+    id: 'downLab',
+    label: '降级科研站',
+    hint: '将科研模式的自演化研究站降级为矩阵研究站',
+    options: [],
+    values: () => ({}),
+    run: downLab,
+  },
 ]
 
 import { experimentalFeatures } from '../stores/tool.js'
@@ -222,6 +231,22 @@ if (experimentalFeatures) {
       ],
       values: () => ({offsetZ:0}),
       run: (blueprint, values) => verticalOffset(blueprint, values.offsetZ),
+    },
+    {
+      id: 'mirror',
+      label: '镜像',
+      options: [
+        {
+          kind: 'select',
+          field: 'direction',
+          items: [
+            { value: 'x', label: '左右' },
+            { value: 'y', label: '上下' },
+          ],
+        },
+      ],
+      values: () => ({ direction: 'x' }),
+      run: (blueprint, values) => mirrorBlueprint(blueprint, values.direction),
     }
   ]
   BATCH_RULE_TYPES.push(...a)

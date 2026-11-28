@@ -302,6 +302,18 @@ function editAutoOrbit(blueprint) {
 }
 
 /**
+ * 将科研模式的自演化研究站降级为矩阵研究站
+ * @param {object} blueprint
+ */
+function downLab(blueprint) {
+  blueprint.buildings?.forEach((building) => {
+    if (building?.itemId !== 2902 || building.parameters?.researchMode !== 2) return;
+    building.itemId = 2901;
+    building.modelIndex = ITEM_MODEL[2901]?.[0];
+  });
+}
+
+/**
  * 水平偏移
  * @param {object} blueprint
  * @param {number} offsetX
@@ -324,8 +336,7 @@ function horizontalOffset(blueprint, offsetX, offsetY) {
  */
 function canLiftHeight(blueprint) {
   for(const building of blueprint.buildings) {
-    if (isHanging(building.itemId)) continue;
-    return false;
+    if (!isHanging(building.itemId)) return false;;
   };
   return true;
 }
@@ -343,4 +354,4 @@ function verticalOffset(blueprint, offsetZ) {
   });
 }
 
-export { batchUp, changeRectType, compactBuildings, discardBuildings, discardRects, editAutoOrbit, editBuilding, editFilter, editRecipe, editStationItems, editStationType, horizontalOffset, verticalOffset, canLiftHeight, labGroup, reverseInserter, syncBeltIcon };
+export { batchUp, changeRectType, compactBuildings, discardBuildings, discardRects, editAutoOrbit, downLab, editBuilding, editFilter, editRecipe, editStationItems, editStationType, horizontalOffset, verticalOffset, canLiftHeight, labGroup, reverseInserter, syncBeltIcon };
