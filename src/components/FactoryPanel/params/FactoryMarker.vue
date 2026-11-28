@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 全息信标（2401）的参数显示 */
 import { computed } from 'vue'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 import { colorPaletteColor } from '../../../data/colorPalette.js'
 import RichText from '../RichText.vue'
 import TodoTextView from '../TodoTextView.vue'
@@ -83,7 +83,7 @@ const radiusText = computed(() => formatMeters(props.parameters?.radius))
 
 /** 图标优先；没有图标资源时退回 word */
 const iconId = computed(() => Number(props.parameters?.icon ?? 0))
-const briefIcon = computed(() => (iconId.value > 0 ? itemIconUrl(iconId.value) : ''))
+const briefIcon = computed(() => (iconId.value > 0 ? iconUrl(iconId.value) : ''))
 /** 游戏里 brief 只显示前两个字符 */
 const briefWord = computed(() => {
   const text = word.value.trim()

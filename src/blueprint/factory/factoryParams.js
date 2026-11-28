@@ -1,4 +1,4 @@
-import { isBelt, isInserter, isAssembler, isLab, isTurret } from './factoryItems.js';
+import { isBelt, isInserter, isAssembler, isLab, isTurret } from '../../data/itemsData.js';
 
 /**
  * 建筑参数编解码器

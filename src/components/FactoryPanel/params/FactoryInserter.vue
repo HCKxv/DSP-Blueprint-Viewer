@@ -3,9 +3,9 @@
  * 分拣器的参数（2011~2014）
  */
 import { ref } from 'vue'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 import type { IconCategories, IconRef } from '../../../factory/icon/iconCatalog'
-import { itemName } from '../../../blueprint/factory/factoryItems.js'
+import { itemName } from '../../../data/itemsData.js'
 import IconPickerModal from '../IconPickerModal.vue'
 
 defineProps<{
@@ -52,7 +52,7 @@ function onClear() {
         <img
           v-if="filterId > 0"
           class="factory-icon"
-          :src="itemIconUrl(filterId)"
+          :src="iconUrl(filterId)"
           :alt="itemName(filterId)"
         />
         <span v-else class="factory-inserter-empty">+</span>

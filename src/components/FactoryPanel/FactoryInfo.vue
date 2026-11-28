@@ -10,7 +10,7 @@ import {
   discardFoundation,
   LIMITS,
 } from '../../stores/factory'
-import { itemIconUrl } from '../../factory/icon/itemIcons'
+import { iconUrl } from '../../factory/icon/iconUrls'
 import type { IconRef } from '../../factory/icon/iconCatalog'
 import { ICON_CATEGORIES } from '../../factory/icon/iconCatalog'
 import { show } from '../../stores/toast'
@@ -97,7 +97,7 @@ const facList = computed(() => facilities.value.map((item) => ({
   itemId: item.id,
   name: item.名字,
   count: item.数量,
-  icon: itemIconUrl(item.id),
+  icon: iconUrl(item.id),
 })))
 
 /** 「带装饰地基 / 无装饰地基」两个图标 */

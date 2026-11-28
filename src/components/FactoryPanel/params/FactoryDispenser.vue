@@ -3,9 +3,9 @@
  * 物流配送器（2107）的参数
  */
 import { computed, ref } from 'vue'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 import type { IconCategories, IconRef } from '../../../factory/icon/iconCatalog'
-import { itemName } from '../../../blueprint/factory/factoryItems.js'
+import { itemName } from '../../../data/itemsData.js'
 import IconPickerModal from '../IconPickerModal.vue'
 
 // 挡位表: 0 由勾选项表示，所以这里只列 0 以外的挡位
@@ -160,7 +160,7 @@ const COLORS: Record<string, string> = {
         @click="openPicker"
         @contextmenu.prevent="onClear"
       >
-        <img v-if="filterId > 0" class="factory-icon" :src="itemIconUrl(filterId)" :alt="itemName(filterId)" />
+        <img v-if="filterId > 0" class="factory-icon" :src="iconUrl(filterId)" :alt="itemName(filterId)" />
         <span v-else-if="!itemDisabled" class="factory-dispenser-empty">+</span>
       </button>
       <span v-if="filterId > 0 && !itemDisabled" class="factory-selection-value">{{ itemName(filterId) }}</span>

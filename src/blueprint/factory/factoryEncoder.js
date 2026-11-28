@@ -5,7 +5,6 @@ import {
   FACTORY_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX,
 } from '../codec.js';
 import { computeSignature } from '../checksum.js';
-import { isBeltRange, isSorterRange } from './factoryItems.js';
 import { getParamCodec } from './factoryParams.js';
 import { buildExternalFields } from './externalFields.js';
 
@@ -61,10 +60,10 @@ function writeBuilding(writer, b) {
   writeXYZ(writer, p0);
   writer.writeFloat32(round4(b.yaw?.[0]));
 
-  if (isBeltRange(itemId)) {
+  if (itemId > 2000 && itemId < 2010) {
     // 传送带：仅倾角
     writer.writeFloat32(round4(b.tilt));
-  } else if (isSorterRange(itemId)) {
+  } else if (itemId > 2010 && itemId < 2020) {
     // 分拣器：双端点 + 倾角/朝向
     writer.writeFloat32(round4(b.tilt));
     writer.writeFloat32(round4(b.pitch));

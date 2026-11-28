@@ -2,7 +2,7 @@
 /** 只读待办文本：\tag; 图标、[-]/[+] 复选框、逐字符文本颜色 */
 import { computed } from 'vue'
 import { parseRichText } from '../../factory/richText/richText.js'
-import { itemIconUrl } from '../../factory/icon/itemIcons.js'
+import { iconUrl } from '../../factory/icon/iconUrls.js'
 import { colorPaletteTextColor } from '../../data/colorPalette.js'
 
 const props = withDefaults(defineProps<{
@@ -62,7 +62,7 @@ const segments = computed<Segment[]>(() => {
 
   for (const part of parseRichText(text)) {
     if (part.type === 'icon') {
-      const icon = itemIconUrl(part.id)
+      const icon = iconUrl(part.id)
       if (icon) {
         out.push({ type: 'icon', icon, name: part.name })
         offset += part.raw.length

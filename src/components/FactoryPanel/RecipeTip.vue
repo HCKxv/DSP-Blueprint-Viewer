@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { RECIPE_DATA } from '../../data/factoryRecipes.js'
-import { itemIconUrl } from '../../factory/icon/itemIcons'
+import { recipeData } from '../../data/recipesData.js'
+import { iconUrl } from '../../factory/icon/iconUrls'
 
 /**
  * 配方提示: 一排图标「产物 ← 原料」（产物在左），个数大于 1 的带数量角标
@@ -27,12 +27,12 @@ interface TipSlot {
 /** 配方表里的一项 → 提示里的一格 */
 function slotOf(one: { id?: number, count?: number }): TipSlot {
   const id = Number(one?.id) || 0
-  return { id, url: itemIconUrl(id), count: Number(one?.count) || 1 }
+  return { id, url: iconUrl(id), count: Number(one?.count) || 1 }
 }
 
 /** 配方流向；查不到给 null（整块不画） */
 const flow = computed(() => {
-  const data = RECIPE_DATA[Number(props.recipeId) || 0]
+  const data = recipeData(Number(props.recipeId) || 0)
   if (!data) return null
   return {
     name: data.name || `#${props.recipeId}`,

@@ -5,7 +5,7 @@ import {
   FACTORY_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX,
 } from '../codec.js';
 import { verifyBlueprintString } from '../checksum.js';
-import { itemName, isBeltRange, isSorterRange } from './factoryItems.js';
+import { itemName } from '../../data/itemsData.js';
 import { getParamCodec } from './factoryParams.js';
 import { parseExternalFields } from './externalFields.js';
 
@@ -145,14 +145,14 @@ function parseBuilding(reader) {
       localOffset: [readXYZ(reader)],
       yaw: [fix(reader.readFloat32())],
     };
-    if (isBeltRange(b.itemId)) {
+    if (b.itemId > 2000 && b.itemId < 2010) {
       b.tilt = fix(reader.readFloat32());
       b.pitch = 0;
       b.tilt2 = b.tilt;
       b.pitch2 = 0;
       b.localOffset[1] = { ...b.localOffset[0] };
       b.yaw[1] = b.yaw[0];
-    } else if (isSorterRange(b.itemId)) {
+    } else if (b.itemId > 2010 && b.itemId < 2020) {
       b.tilt = fix(reader.readFloat32());
       b.pitch = fix(reader.readFloat32());
       b.localOffset[1] = readXYZ(reader);
@@ -177,7 +177,7 @@ function parseBuilding(reader) {
       localOffset: [readXYZ(reader)],
       yaw: [fix(reader.readFloat32())],
     };
-    if (isBeltRange(b.itemId)) {
+    if (b.itemId > 2000 && b.itemId < 2010) {
       // 传送带：仅倾角，无第二端点
       b.tilt = fix(reader.readFloat32());
       b.pitch = 0;
@@ -185,7 +185,7 @@ function parseBuilding(reader) {
       b.pitch2 = 0;
       b.localOffset[1] = { ...b.localOffset[0] };
       b.yaw[1] = b.yaw[0];
-    } else if (isSorterRange(b.itemId)) {
+    } else if (b.itemId > 2010 && b.itemId < 2020) {
       // 分拣器：双端点 + 倾角/朝向
       b.tilt = fix(reader.readFloat32());
       b.pitch = fix(reader.readFloat32());

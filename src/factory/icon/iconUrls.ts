@@ -13,11 +13,6 @@ for (const [path, url] of Object.entries(files)) {
 }
 
 /** 图标 URL；没有对应图标时返回空串 */
-export function itemIconUrl(itemId: number): string {
-  return ICONS[itemId] ?? ''
+export function iconUrl(id: number): string {
+  return ICONS[id] ?? ''
 }
-
-/** 已提取的全部图标 id（升序，图标选择器用） */
-export const itemIconIds: number[] = Object.keys(ICONS)
-  .map(Number)
-  .sort((a, b) => a - b)

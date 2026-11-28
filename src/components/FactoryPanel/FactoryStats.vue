@@ -3,8 +3,8 @@
 import { computed, ref } from 'vue'
 import { factory } from '../../stores/factory'
 import { 计算生产详情, 计算功率, 计算电力设施 } from '../../factory/stats.js'
-import { itemName } from '../../blueprint/factory/factoryItems.js'
-import { itemIconUrl } from '../../factory/icon/itemIcons'
+import { itemName } from '../../data/itemsData.js'
+import { iconUrl } from '../../factory/icon/iconUrls'
 import FactorySelect from './FactorySelect.vue'
 import icarusIcon from '../../assets/factory/伊卡洛斯.png'
 
@@ -29,9 +29,9 @@ const NUM_SORT_KEYS: SortKey[] = ['净产', '产出', '消耗']
 
 /** 物流类型 → 图标（星际船 / 运输机 / 配送机 / 伊卡洛斯） */
 const LOGI_TYPES = [
-  { key: '星际', label: '星际', icon: itemIconUrl(5002) },
-  { key: '本地', label: '本地', icon: itemIconUrl(5001) },
-  { key: '配送', label: '配送', icon: itemIconUrl(5003) },
+  { key: '星际', label: '星际', icon: iconUrl(5002) },
+  { key: '本地', label: '本地', icon: iconUrl(5001) },
+  { key: '配送', label: '配送', icon: iconUrl(5003) },
   { key: '伊卡洛斯', label: '伊卡洛斯', icon: icarusIcon },
 ] as const
 
@@ -46,10 +46,10 @@ const proliferatorOptions = {
   1143: itemName(1143),
 }
 const proliferatorIcons = {
-  0: itemIconUrl(509), // 「不使用」用禁行图标
-  1141: itemIconUrl(1141),
-  1142: itemIconUrl(1142),
-  1143: itemIconUrl(1143),
+  0: iconUrl(509), // 「不使用」用禁行图标
+  1141: iconUrl(1141),
+  1142: iconUrl(1142),
+  1143: iconUrl(1143),
 }
 const lensOptions = {
   0: '不使用',
@@ -57,17 +57,17 @@ const lensOptions = {
   1211: itemName(1211),
 }
 const lensIcons = {
-  0: itemIconUrl(509), // 「不使用」用禁行图标
-  1209: itemIconUrl(1209),
-  1211: itemIconUrl(1211),
+  0: iconUrl(509), // 「不使用」用禁行图标
+  1209: iconUrl(1209),
+  1211: iconUrl(1211),
 }
 const fuelOptions = {
   1803: itemName(1803),
   1804: itemName(1804),
 }
 const fuelIcons = {
-  1803: itemIconUrl(1803),
-  1804: itemIconUrl(1804),
+  1803: iconUrl(1803),
+  1804: iconUrl(1804),
 }
 
 /** 直接读写 store 里的统计设置，改完生产详情和峰值功率会跟着重算 */
@@ -127,7 +127,7 @@ const rows = computed(() => {
   const key = sortKey.value
   const dir = sortAsc.value ? 1 : -1
   return detail
-    .map((row) => ({ ...row, icon: itemIconUrl(row.id), logi: logisticsOf(row) }))
+    .map((row) => ({ ...row, icon: iconUrl(row.id), logi: logisticsOf(row) }))
     .sort((a, b) => {
       // 置顶开关先比"有没有物流"，同组里再按当前排序列
       if (logisticsFirst.value) {
@@ -152,7 +152,7 @@ const hasPower = computed(() => power.value.峰值功率 > 0 || power.value.运�
 /** 发电设施: 图标 × 数量 */
 const powerFacilities = computed(() =>
   (计算电力设施(factory.stats, factory.statsSettings) as Array<{ id: number; 名字: string; 数量: number; 备注: string; 标注: string }>)
-    .map((item) => ({ ...item, icon: itemIconUrl(item.id) })),
+    .map((item) => ({ ...item, icon: iconUrl(item.id) })),
 )
 
 /** 最多两位小数，去掉多余的 0（2550.00 → 2550，367.50 → 367.5） */

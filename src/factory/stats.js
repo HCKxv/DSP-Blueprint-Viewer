@@ -1,5 +1,5 @@
-import { recipeData, buildingSpeed } from '../data/factoryRecipes.js';
-import { isLab, isAssembler, itemName } from '../blueprint/factory/factoryItems.js';
+import { recipeData, buildingSpeed } from '../data/recipesData.js';
+import { isLab, isAssembler, itemName } from '../data/itemsData.js';
 import { buildingPower } from '../data/buildingPower.js';
 import { fmtKJ, fmtKW } from '../utils/energy.js';
 

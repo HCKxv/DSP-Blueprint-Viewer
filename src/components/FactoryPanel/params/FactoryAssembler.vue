@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /** 制造设备的参数 */
 import { computed, reactive, ref } from 'vue'
-import { isLab } from '../../../blueprint/factory/factoryItems.js'
-import { recipeData } from '../../../data/factoryRecipes.js'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { isLab } from '../../../data/itemsData.js'
+import { recipeData } from '../../../data/recipesData.js'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 import type { IconRef } from '../../../factory/icon/iconCatalog'
 import { recipeCategoriesForBuilding } from '../../../factory/icon/iconCatalog'
 import IconPickerModal from '../IconPickerModal.vue'
@@ -44,7 +44,7 @@ const lab = computed(() => isLab(props.itemId))
 const useRecipe = computed(() => !lab.value || Number(props.parameters?.researchMode ?? 0) === 1)
 
 /** 配方图标与名字 */
-const recipeIcon = computed(() => itemIconUrl(props.recipeId > 0 ? (recipeData(props.recipeId)?.icon || 504) : 504))
+const recipeIcon = computed(() => iconUrl(props.recipeId > 0 ? (recipeData(props.recipeId)?.icon || 504) : 504))
 const recipeText = computed(() => {
   if (props.recipeId <= 0) return '未指定配方'
   return recipeData(props.recipeId)?.name || `未知配方_${props.recipeId}`

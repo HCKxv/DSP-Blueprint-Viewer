@@ -90,8 +90,8 @@ function slotStyle(slot: IconSlot) {
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { itemName } from '../../blueprint/factory/factoryItems.js'
-import { itemIconUrl } from '../../factory/icon/itemIcons'
+import { itemName } from '../../data/itemsData.js'
+import { iconUrl } from '../../factory/icon/iconUrls'
 import RichText from './RichText.vue'
 import blueprintTileUrl from '../../assets/factory/blueprint-tile.png'
 
@@ -124,7 +124,7 @@ const slots = computed<(ThumbSlot | null)[]>(() => iconLayoutSlots(props.layout)
     slot,
     itemId,
     name,
-    icon: itemId ? itemIconUrl(itemId) : '',
+    icon: itemId ? iconUrl(itemId) : '',
   }
 }))
 </script>

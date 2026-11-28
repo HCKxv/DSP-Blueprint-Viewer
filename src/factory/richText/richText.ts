@@ -1,5 +1,5 @@
-import { TAG_MAX_LEN, tagInfoOfName } from './itemTags.ts'
-import type { TagInfo } from './itemTags.ts'
+import { TAG_MAX_LEN, tagInfoOfName } from './tagCatalog.ts'
+import type { TagInfo } from './tagCatalog.ts'
 
 /**
  * 原始文本层: 标记文法 + 编辑操作

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { IconCategories, IconRef } from '../../factory/icon/iconCatalog'
-import { itemIconUrl } from '../../factory/icon/itemIcons'
+import { iconUrl } from '../../factory/icon/iconUrls'
 import RecipeTip from './RecipeTip.vue'
 
 /**
@@ -241,7 +241,7 @@ function pick(item: IconRef) {
               @mouseleave="onUnhover(item)"
               @click="pick(item)"
             >
-              <img class="factory-icon" :src="itemIconUrl(item.id)" :alt="item.name" />
+              <img class="factory-icon" :src="iconUrl(item.id)" :alt="item.name" />
             </button>
           </div>
           <div v-else class="icon-picker-empty">这里没有可选的图标</div>

@@ -3,9 +3,9 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { convertStationType, deleteBuilding, factory, flipInserter, labStackCount, updateBuilding, selectedBuilding, selectedBuildingCoord, selectedBuildingEndCoord } from '../../stores/factory'
 import type { BuildingChanges } from '../../stores/factory'
-import { isAssembler, isBelt, isInserter, isLab, isStation, isTurret, itemName } from '../../blueprint/factory/factoryItems.js'
+import { isAssembler, isBelt, isInserter, isLab, isStation, isTurret, itemName } from '../../data/itemsData.js'
 import { cloneData } from '../../utils/clonePlain.js'
-import { itemIconUrl } from '../../factory/icon/itemIcons'
+import { iconUrl } from '../../factory/icon/iconUrls'
 import type { IconCategories } from '../../factory/icon/iconCatalog'
 import { ICON_CATEGORIES } from '../../factory/icon/iconCatalog'
 import { show } from '../../stores/toast'
@@ -29,7 +29,7 @@ const TANK_SWITCH_OPTIONS = [
 ]
 
 /** 图标与名字 */
-const icon = computed(() => (selectedBuilding.value ? itemIconUrl(selectedBuilding.value.itemId) : ''))
+const icon = computed(() => (selectedBuilding.value ? iconUrl(selectedBuilding.value.itemId) : ''))
 const name = computed(() => (selectedBuilding.value ? itemName(selectedBuilding.value.itemId) : ''))
 
 /** 网格坐标（格） */
@@ -353,7 +353,7 @@ watch(() => selectedBuilding.value?.index, () => {
           <span class="factory-inserter-index">#{{ inserterConnection.input.index }}</span>
           <img
             class="factory-icon factory-inserter-icon"
-            :src="itemIconUrl(inserterConnection.input.itemId)"
+            :src="iconUrl(inserterConnection.input.itemId)"
             :alt="itemName(inserterConnection.input.itemId)"
           />
           <span class="factory-inserter-name">{{ itemName(inserterConnection.input.itemId) }}</span>
@@ -366,7 +366,7 @@ watch(() => selectedBuilding.value?.index, () => {
           <span class="factory-inserter-index">#{{ inserterConnection.output.index }}</span>
           <img
             class="factory-icon factory-inserter-icon"
-            :src="itemIconUrl(inserterConnection.output.itemId)"
+            :src="iconUrl(inserterConnection.output.itemId)"
             :alt="itemName(inserterConnection.output.itemId)"
           />
           <span class="factory-inserter-name">{{ itemName(inserterConnection.output.itemId) }}</span>

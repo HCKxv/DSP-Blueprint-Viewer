@@ -3,10 +3,10 @@
  */
 import type { FactoryBlueprint } from '../blueprint/factory/factoryTypes'
 import { batchUp, changeRectType, editAutoOrbit, editFilter, editRecipe, editStationItems, horizontalOffset, verticalOffset } from './blueprintEdit.js'
-import { recipeData } from '../data/factoryRecipes.js'
-import { itemName } from '../blueprint/factory/factoryItems.js'
+import { recipeData } from '../data/recipesData.js'
+import { itemName } from '../data/itemsData.js'
 import { ICON_CATEGORIES, recipeCategoriesAll, recipeCategoriesOfType } from './icon/iconCatalog'
-import { itemIconUrl } from './icon/itemIcons'
+import { iconUrl } from './icon/iconUrls'
 import type { IconCategories, IconRef } from './icon/iconCatalog'
 
 /* ── 规则模型 ─────────────────────────────────────────────── */
@@ -351,7 +351,7 @@ export function pickerIconUrl(type: string, value: unknown): string {
   const id = Number(value) || 0
   const pickerType = pickerTypeOf(type)
   if (!pickerType || id <= 0) return ''
-  return itemIconUrl(pickerType.iconId(id))
+  return iconUrl(pickerType.iconId(id))
 }
 
 /** 格子里的名字: 现在只用作图片的 alt；0（没选）/ 没注册给空串 */

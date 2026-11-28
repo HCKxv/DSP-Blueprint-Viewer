@@ -7,9 +7,9 @@
  * 滑杆上的值一律是「界面单位」，写回参数时由 codec 换算成原始 int32。
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 import type { IconCategories, IconRef } from '../../../factory/icon/iconCatalog'
-import { itemName } from '../../../blueprint/factory/factoryItems.js'
+import { itemName } from '../../../data/itemsData.js'
 import IconPickerModal from '../IconPickerModal.vue'
 import FactorySelect from '../FactorySelect.vue'
 
@@ -317,7 +317,7 @@ function onClearItem(index: number) {
           @click="openPicker(index)"
           @contextmenu.prevent="onClearItem(index)"
         >
-          <img v-if="Number(row.itemId) > 0" class="factory-icon" :src="itemIconUrl(Number(row.itemId))" :alt="itemName(Number(row.itemId))" />
+          <img v-if="Number(row.itemId) > 0" class="factory-icon" :src="iconUrl(Number(row.itemId))" :alt="itemName(Number(row.itemId))" />
           <span v-else class="factory-storage-empty">+</span>
         </button>
 

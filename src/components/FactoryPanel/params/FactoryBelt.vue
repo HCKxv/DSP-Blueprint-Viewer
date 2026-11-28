@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /** 传送带的参数 */
 import { computed, ref } from 'vue'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 import type { IconCategories, IconRef } from '../../../factory/icon/iconCatalog'
-import { itemName } from '../../../blueprint/factory/factoryItems.js'
+import { itemName } from '../../../data/itemsData.js'
 import IconPickerModal from '../IconPickerModal.vue'
 
 const props = defineProps<{
@@ -65,7 +65,7 @@ function onCount(e: Event) {
         @click="openPicker"
         @contextmenu.prevent="onClear"
       >
-        <img v-if="iconId > 0" class="factory-icon" :src="itemIconUrl(iconId)" :alt="itemName(iconId)" />
+        <img v-if="iconId > 0" class="factory-icon" :src="iconUrl(iconId)" :alt="itemName(iconId)" />
         <span v-else class="factory-belt-empty">+</span>
       </button>
       <input

@@ -3,8 +3,8 @@
  * 储物仓（2101 / 2102）与战场分析基站（3009）的参数
  */
 import { computed } from 'vue'
-import { itemName } from '../../../blueprint/factory/factoryItems.js'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { itemName } from '../../../data/itemsData.js'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 
 const props = defineProps<{
   /** 建筑 id: 2101 小型储物仓 / 2102 大型储物仓 / 3009 战场分析基站 */
@@ -47,7 +47,7 @@ const slots = computed(() => {
         class="factory-storage-slot"
         :class="{ 'factory-storage-slot-banned': slot.banned }"
       >
-        <img v-if="slot.item > 0" class="factory-icon" :src="itemIconUrl(slot.item)" :alt="itemName(slot.item)" />
+        <img v-if="slot.item > 0" class="factory-icon" :src="iconUrl(slot.item)" :alt="itemName(slot.item)" />
       </span>
     </div>
   </div>

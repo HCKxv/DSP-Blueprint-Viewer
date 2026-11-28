@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /** 流速监测器（2030）的参数 */
 import { computed } from 'vue'
-import { itemName } from '../../../blueprint/factory/factoryItems.js'
-import { itemIconUrl } from '../../../factory/icon/itemIcons'
+import { itemName } from '../../../data/itemsData.js'
+import { iconUrl } from '../../../factory/icon/iconUrls'
 import { colorPaletteColor } from '../../../data/colorPalette.js'
 
 const props = defineProps<{
@@ -65,7 +65,7 @@ function swatchColor(index: number) {
 const spawnText = computed(() => SPAWN_MODE_NAMES[spawnMode.value] ?? String(spawnMode.value))
 const systemWarningText = computed(() => ALARM_MODE_NAMES[systemWarningMode.value] ?? String(systemWarningMode.value))
 /** 系统警报图标（信号 id）的图片地址；0 或没有对应图标时为空 */
-const warningIcon = computed(() => (systemWarningIconId.value > 0 ? itemIconUrl(systemWarningIconId.value) : ''))
+const warningIcon = computed(() => (systemWarningIconId.value > 0 ? iconUrl(systemWarningIconId.value) : ''))
 const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(alarmMode.value))
 </script>
 
@@ -126,7 +126,7 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
         <img
           v-if="cargoFilter > 0"
           class="factory-icon"
-          :src="itemIconUrl(cargoFilter)"
+          :src="iconUrl(cargoFilter)"
           :alt="itemName(cargoFilter)"
         />
       </span>

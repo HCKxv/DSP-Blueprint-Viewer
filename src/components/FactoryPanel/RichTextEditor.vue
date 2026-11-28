@@ -22,7 +22,7 @@ import {
   spanOfNode,
   writeSelection,
 } from '../../factory/richText/richTextDom'
-import { itemIconUrl } from '../../factory/icon/itemIcons'
+import { iconUrl } from '../../factory/icon/iconUrls'
 
 /**
  * 可编辑的富文本字段（两层结构）
@@ -76,7 +76,7 @@ const text = ref(normalizeText(props.modelValue))
 const sel = ref<TextSpan>({ start: text.value.length, end: text.value.length })
 
 /** 投影: 文本 → 节点表 */
-const nodes = computed(() => projectRichText(text.value, { resolveIcon: itemIconUrl }))
+const nodes = computed(() => projectRichText(text.value, { resolveIcon: iconUrl }))
 /** 真画成图标的标记: 删除时整体算一个原子 */
 const atoms = computed<TextSpan[]>(() => nodes.value
   .filter((node) => node.kind === 'icon')

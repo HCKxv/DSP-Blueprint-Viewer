@@ -1,7 +1,7 @@
 import { computed, markRaw, reactive, ref, watch } from 'vue'
 import { parseBlueprintString } from '../blueprint/factory/factoryParser.js'
 import { stringifyBlueprint } from '../blueprint/factory/factoryEncoder.js'
-import { itemName } from '../blueprint/factory/factoryItems.js'
+import { itemName } from '../data/itemsData.js'
 import * as blueprintEdit from '../factory/blueprintEdit.js'
 import { 新建统计设置, 统计蓝图, 计算包含设施, 计算设施数量, 计算包含地基 } from '../factory/stats.js';
 import type { FactoryPreview } from '../factory/preview/FactoryPreview.js'

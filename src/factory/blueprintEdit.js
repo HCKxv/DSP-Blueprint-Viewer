@@ -1,5 +1,4 @@
-import { isBelt, isInserter, isLab, isStation, isHanging } from '../blueprint/factory/factoryItems.js';
-import { ITEM_MODEL } from '../data/buildingModels.js';
+import { isBelt, isInserter, isLab, isStation, isHanging, ITEM_MODEL } from '../data/itemsData.js';
 
 /**
  * @param {object} blueprint

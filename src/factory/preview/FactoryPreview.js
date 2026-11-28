@@ -31,8 +31,8 @@ import {
   surfaceDirection,
 } from './planetFrames.js';
 import { CameraRig, CAMERA_FOV_DEG } from './cameraRig.js';
-import { isAssembler, isBelt, isInserter, isLab } from '../../blueprint/factory/factoryItems.js';
-import { recipeData } from '../../data/factoryRecipes.js';
+import { isAssembler, isBelt, isInserter, isLab } from '../../data/itemsData.js';
+import { recipeData } from '../../data/recipesData.js';
 import { layoutBlueprint } from './blueprintLayout.js';
 import { buildFoundationPaint } from './foundationLayout.js';
 import { createStarfield, disposeStarfield, STARFIELD_BG_COLOR } from '../../scene/starfield.js';
@@ -41,7 +41,7 @@ import {
   BELT_FORWARD_LOCAL, BELT_LINK, BELT_LINK_PRISM, BELT_OCTAGON_PRISM, BELT_SIZE,
   INSERTER_ARROW, INSERTER_MODEL, INSERTER_PARTS,
 } from '../../data/buildingModels.js';
-import { itemIconUrl } from '../icon/itemIcons';
+import { iconUrl } from '../icon/iconUrls';
 import { COLOR_PALETTE_256 } from '../../data/colorPalette.js';
 import hologramMaskR from '../../assets/factory/hologram/lighthouse-eff-r-R.png';
 import hologramMaskG from '../../assets/factory/hologram/lighthouse-eff-r-G.png';
@@ -1533,11 +1533,11 @@ class FactoryPreview {
 
     const nearPlane = this._camera.near * 1.05;
     const loader = new THREE.TextureLoader();
-    /** 图标贴图: 主图标与角标同源（都是「图标 id → 图」，见 itemIconUrl），整份清单共用，同一个 id 只取一次 */
+    /** 图标贴图: 主图标与角标同源（都是「图标 id → 图」，见 iconUrl），整份清单共用，同一个 id 只取一次 */
     const iconTextures = new Map();                // 图标 id → Promise<Texture|null>
     const iconTexture = (id) => {
       if (!iconTextures.has(id)) {
-        const url = itemIconUrl(id);
+        const url = iconUrl(id);
         iconTextures.set(id, url ? loader.loadAsync(url).catch(() => null) : Promise.resolve(null));
       }
       return iconTextures.get(id);
