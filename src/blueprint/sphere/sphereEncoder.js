@@ -241,8 +241,8 @@ const BLUEPRINT_VERSION = '0.10.34.28524';
 // 构建头部字符串
 function buildHeader(blueprint) {
   const ticks = getCurrentTicks() || '630822816000000000';
-  const version = compareVersion(blueprint.header?.version || '', BLUEPRINT_VERSION) > 0
-    ? blueprint.header.version
+  const version = compareVersion(blueprint.gameVersion || '', BLUEPRINT_VERSION) > 0
+    ? blueprint.gameVersion
     : BLUEPRINT_VERSION;
   const typeId = blueprint.typeId;
   const latLimit = calcLatLimit(blueprint);

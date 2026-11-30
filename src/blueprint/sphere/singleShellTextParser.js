@@ -18,8 +18,8 @@
  * 框架样式编号：1, 2, 3;
  */
 
-import { hexToRgba, latLonToCoord, blueprintTypeName, calcSingleShellLatLimit, edgeKey } from './sphereUtils.js';
-import { getCurrentTicks, ticksTime } from '../utils.js';
+import { hexToRgba, latLonToCoord, calcSingleShellLatLimit, edgeKey } from './sphereUtils.js';
+import { getCurrentTicks } from '../utils.js';
 
 const 壳面图案转编号 = {
   蜂巢: 0,
@@ -228,15 +228,10 @@ export function 壳层描述转壳层数据(输入) {
 
 export function 生成蓝图(输入) {
   const 壳 = 壳层描述转壳层数据(输入);
-  const 时间戳 = getCurrentTicks();
   return {
-    header: {
-      createdTicks: 时间戳,
-      createdAt: ticksTime(时间戳),
-      version: '0.10.35.29151',
-    },
+    timeTicks: getCurrentTicks(),
+    gameVersion: '0.10.35.29151',
     typeId: 1,
-    typeName: blueprintTypeName(1),
     latLimit: calcSingleShellLatLimit(壳),
     singleShell: 壳
   }

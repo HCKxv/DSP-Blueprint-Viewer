@@ -5,7 +5,8 @@
  *   { kind:'stat',    label, value: string[], toggle{...}, button{...} }
  *   { kind:'section', title, count, children: StatNode[] }
  */
-import { quaternionToOrbitParams, gridTypeName, countPaintedCells } from '../blueprint/sphere/sphereUtils.js'
+import { blueprintTypeName, quaternionToOrbitParams, gridTypeName, countPaintedCells } from '../blueprint/sphere/sphereUtils.js'
+import { ticksTime } from '../blueprint/utils.js'
 
 /** 信息卡片标题行右侧按钮 */
 export interface StatNodeAction {
@@ -86,7 +87,7 @@ function fmtShellLines(shData: any, layerData: any): string[] {
 
 /**
  * 构建信息面板节点树
- * @param parsed - 解析结果（header + body）
+ * @param parsed - 解析结果
  * @param powerResult - computePoints 的结果，可为 null
  */
 export function buildStatsTree(
@@ -116,9 +117,9 @@ export function buildStatsTree(
   nodes.push({
     kind: 'stat', label: '蓝图信息',
     value: [
-      '蓝图类型：' + (parsed.typeName || '未知'),
-      '游戏版本：' + parsed.header.version,
-      '创建时间：' + parsed.header.createdAt,
+      '蓝图类型：' + blueprintTypeName(parsed.typeId),
+      '游戏版本：' + parsed.gameVersion,
+      '创建时间：' + ticksTime(parsed.timeTicks),
       '应力系统等级需求：等级 ' + (Math.min(6, Math.max(0, Math.ceil((parsed.latLimit || 0) / 15)))),
     ],
     button: onExportBlueprint

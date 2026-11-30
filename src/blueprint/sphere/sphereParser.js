@@ -1,4 +1,29 @@
-import { ticksTime, compareVersion } from '../utils.js';
+/**
+ * 解析的蓝图数据结构
+ *
+ * {
+ *   timeTicks: string,    // .NET ticks
+ *   gameVersion: string,  // 游戏版本号
+ *   typeId, latLimit,
+ *   singleShell?, // typeId=1   — { nodes: (Node|null)[], frames: (Frame|null)[], faces: (Face|null)[], fillGrid: FillGrid|null }
+ *   dysonShell?,  // typeId=2,4 — { visibility, orbitList: (Orbit|null)[], shells: (SingleShell|null)[] }
+ *   dysonCloud?,  // typeId=3,4 — { visibility, orbits: (Orbit|null)[20], colors: HSVA[] }
+ *   validFlag,    // 签名校验结果
+ * }
+ *
+ * Node   { id, style, coordinate: {x,y,z}, spMax, color: RGBA? }
+ * Frame  { id, style, type, relation: [nodeA,nodeB], spMax, color: RGBA? }
+ * Face   { id, pattern, cpPerVertex, relation: nodeId[], color: RGBA? }
+ * Orbit  { id, radius, x, y, z, w }  // 四元数旋转
+ * FillGrid { gridType, colors: RGBA[]? }
+ *
+ * Visibility = { editor: {轨道id: 可见}, inGame: {轨道id: 可见} }  // 由掩码解析而来
+ * RGBA       = { r, g, b, a }  // 0-255
+ * HSVA       = { h, s, v, a }  // 0-1
+ *
+ * Nodes/Frames/Faces/shells 数组均为稀疏数组（下标即 id，null 为空位）
+ */
+import { compareVersion } from '../utils.js';
 import { blueprintTypeName } from './sphereUtils.js';
 import {
   BinaryReader,
@@ -14,16 +39,11 @@ function parseHeader(headerString) {
     throw new Error(`蓝图头部格式错误：${headerString}`);
   }
 
-  const ticks = values[1];
-  const typeId = Number(values[3]);
-  const latLimit = Number(values[4]);
-
   return {
-    createdTicks: ticks,
-    createdAt: ticksTime(ticks),
-    version: values[2],
-    typeId,
-    latLimit,
+    timeTicks: values[1],
+    gameVersion: values[2],
+    typeId: Number(values[3]),
+    latLimit: Number(values[4]),
   };
 }
 
@@ -31,9 +51,9 @@ function parseHeader(headerString) {
  * 解析完整蓝图字符串
  * @param {string} blueprintString
  * @returns {Promise<{
- *   header: object,
+ *   timeTicks: string,
+ *   gameVersion: string,
  *   typeId: number,
- *   typeName: string,
  *   latLimit: number,
  *   singleShell?: object,
  *   dysonShell?: object,
@@ -65,11 +85,11 @@ async function parseBlueprintString(blueprintString) {
   const validFlag = verifyBlueprintString(blueprintString, BLUEPRINT_PREFIX);
 
   // typeId / latLimit 从头部解析
-  const { typeId, latLimit, ...header } = parseHeader(headerString);
+  const { timeTicks, gameVersion, typeId, latLimit } = parseHeader(headerString);
 
   // 旧版蓝图主体解析（版本 <= 0.9.24.11286）
   // 与新版的主要区别：无初始 int32 占位符、轨道无版本前缀、无太阳帆颜色数据
-  const isOldFormat = compareVersion(header.version, '0.9.24.11286') <= 0;
+  const isOldFormat = compareVersion(gameVersion, '0.9.24.11286') <= 0;
   let body;
   try {
     const decoded = await decodeBase64Gzip(bodyString);
@@ -79,7 +99,7 @@ async function parseBlueprintString(blueprintString) {
     const errMessage = err instanceof Error ? err.message : String(err);
     throw new Error(
       `${errMessage}（${validFlag
-        ? `蓝图版本 ${header.version}`
+        ? `蓝图版本 ${gameVersion}`
         : '签名不符，蓝图已被修改'
       }）`,
       { cause: err },
@@ -87,7 +107,8 @@ async function parseBlueprintString(blueprintString) {
   }
 
   return {
-    header,
+    timeTicks,
+    gameVersion,
     typeId,
     typeName: blueprintTypeName(typeId),
     ...body,
@@ -392,32 +413,3 @@ export { parseBlueprintString };
 // import { parseBlueprintString } from './sphereParser.js';
 // const blueprint = await parseBlueprintString('DYBP:0,637709952000000000,1,4,0"..."ABC');
 // console.log(JSON.stringify(blueprint, null, 2));
-
-/**
- * parseBlueprintString 返回值结构
- *
- * {
- *   header: {
- *     createdTicks: string, // .NET ticks
- *     createdAt: string,    // 格式化时间
- *     version: string,      // 游戏版本号
- *   },
- *   typeId, typeName, latLimit,
- *   singleShell?, // typeId=1   — { nodes: (Node|null)[], frames: (Frame|null)[], faces: (Face|null)[], fillGrid: FillGrid|null }
- *   dysonShell?,  // typeId=2,4 — { visibility, orbitList: (Orbit|null)[], shells: (SingleShell|null)[] }
- *   dysonCloud?,  // typeId=3,4 — { visibility, orbits: (Orbit|null)[20], colors: HSVA[] }
- *   validFlag,    // 签名校验结果
- * }
- *
- * Node   { id, style, coordinate: {x,y,z}, spMax, color: RGBA? }
- * Frame  { id, style, type, relation: [nodeA,nodeB], spMax, color: RGBA? }
- * Face   { id, pattern, cpPerVertex, relation: nodeId[], color: RGBA? }
- * Orbit  { id, radius, x, y, z, w }  // 四元数旋转
- * FillGrid { gridType, colors: RGBA[]? }
- *
- * Visibility = { editor: {轨道id: 可见}, inGame: {轨道id: 可见} }  // 由掩码解析而来
- * RGBA       = { r, g, b, a }  // 0-255
- * HSVA       = { h, s, v, a }  // 0-1
- *
- * Nodes/Frames/Faces/shells 数组均为稀疏数组（下标即 id，null 为空位）
- */

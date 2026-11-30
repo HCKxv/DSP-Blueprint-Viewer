@@ -22,7 +22,7 @@
  *
  *   render(data) 的 data 结构（即 parseBlueprintString 的返回值）:
  *    {
- *      header: {...},
+ *      timeTicks, gameVersion,
  *      typeId: 1|2|3|4,
  *      singleShell: { nodes, frames, faces, fillGrid? },  // typeId=1
  *      dysonShell: {

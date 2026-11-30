@@ -9,6 +9,7 @@ import {
   makeBaseFromBlueprint,
 } from '../painting/baseBlueprint.js'
 import { parseBlueprintString } from '../blueprint/sphere/sphereParser.js'
+import { blueprintTypeName } from '../blueprint/sphere/sphereUtils.js'
 import { stringifyBlueprint as stringifyFactoryBlueprint } from '../blueprint/factory/factoryEncoder.js'
 import { createPlanetGrid, DEFAULT_PLANET_RADIUS } from '../grid/planetGrid.js'
 import { forgetImage, loadImage } from '../painting/imageLoader.js'
@@ -572,7 +573,7 @@ export async function importBaseBlueprint(
 
     const bp = await parseBlueprintString(text)
     if (!bp?.singleShell) {
-      const name = bp?.typeName || `typeId ${bp?.typeId}`
+      const name = blueprintTypeName(bp.typeId)
       return { ok: false, message: `只支持单层戴森壳蓝图（这份是「${name}」）` }
     }
 

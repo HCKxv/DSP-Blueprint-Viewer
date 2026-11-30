@@ -13,12 +13,18 @@ import {
 import { iconUrl } from '../../factory/icon/iconUrls'
 import type { IconRef } from '../../factory/icon/iconCatalog'
 import { ICON_CATEGORIES } from '../../factory/icon/iconCatalog'
+import { ticksTime } from '../../blueprint/utils.js'
 import { show } from '../../stores/toast'
 import decalIcon from '../../assets/factory/decal.png'
 import undecalIcon from '../../assets/factory/undecal.png'
 import RichTextEditor, { type RichTextApi } from './RichTextEditor.vue'
 import FactoryThumb, { LAYOUT_OPTIONS, NO_LAYOUT } from './FactoryThumb.vue'
 import IconPickerModal from './IconPickerModal.vue'
+
+const factoryCreatedAt = computed(() => {
+  const timeTicks = factory.header.timeTicks
+  return timeTicks ? ticksTime(timeTicks) : null
+})
 
 /** 图标选择器状态: slot >= 0 给缩略图图标位选，editor 非空往那个字段的光标处插，anchor 是浮层贴的元素 */
 const picker = reactive({
@@ -301,7 +307,7 @@ function onDiscardFoundation(kind: 'decal' | 'undecal') {
     <!-- 创建信息 -->
     <div class="factory-meta">
       <span>创建版本号 {{ factory.header.gameVersion || '—' }}</span>
-      <span class="factory-meta-right">创建时间 {{ factory.header.time || '—' }}</span>
+      <span class="factory-meta-right">创建时间 {{ factoryCreatedAt || '—' }}</span>
     </div>
   </div>
 

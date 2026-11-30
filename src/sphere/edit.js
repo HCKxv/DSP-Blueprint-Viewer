@@ -1,4 +1,4 @@
-import { blueprintTypeName, getBodyTypeId, orbitParamsToQuaternion } from '../blueprint/sphere/sphereUtils.js';
+import { getBodyTypeId, orbitParamsToQuaternion } from '../blueprint/sphere/sphereUtils.js';
 import { cloneData } from '../utils/clonePlain.js';
 
 /**
@@ -33,7 +33,7 @@ function buildCloud(radius, orbitParams) {
  * 从蓝图中提取指定壳层，生成单层壳蓝图
  * @param {object} blueprint - 蓝图对象（与 parseBlueprintString 返回值同构）
  * @param {number} shellId - 壳层 id
- * @returns {object} 单层壳蓝图对象 { header, typeId: 1, singleShell }
+ * @returns {object} 单层壳蓝图对象 { gameVersion, typeId: 1, singleShell }
  * @throws 蓝图缺少戴森壳或壳层不存在时
  */
 function extractSingleShell(blueprint, shellId) {
@@ -48,12 +48,10 @@ function extractSingleShell(blueprint, shellId) {
 
   const copy = cloneData(shell);
 
-  const header = cloneData(blueprint.header ?? {});
-
   return {
-    header,
+    timeTicks: blueprint.timeTicks,
+    gameVersion: blueprint.gameVersion,
     typeId: 1,
-    typeName: blueprintTypeName(1),
     singleShell: copy,
   };
 }
@@ -73,8 +71,10 @@ function extractStructure(blueprint, type){
     throw new Error('不是戴森球蓝图，无法提取戴森壳或戴森云');
   }
 
-  const header = cloneData(blueprint.header ?? {});
-  const result = { header }
+  const result = {
+    timeTicks: blueprint.timeTicks,
+    gameVersion: blueprint.gameVersion,
+  }
 
   if (type === 'shell') {
     result.dysonShell = cloneData(blueprint.dysonShell);
@@ -83,7 +83,6 @@ function extractStructure(blueprint, type){
   }
 
   result.typeId = getBodyTypeId(result);
-  result.typeName = blueprintTypeName(result.typeId);
 
   return result;
 };
@@ -306,13 +305,11 @@ function copyShell(blueprint, options = {}) {
     visibility.inGame[i] = true;
   }
 
-  const header = cloneData(blueprint.header ?? {});
-
   const typeId = withCloud ? 4 : 2;
   const result = {
-    header,
+    timeTicks: blueprint.timeTicks,
+    gameVersion: blueprint.gameVersion,
     typeId,
-    typeName: blueprintTypeName(typeId),
     dysonShell: { visibility, orbitList, shells },
   };
   if (withCloud) {

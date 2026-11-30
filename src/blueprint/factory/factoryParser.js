@@ -1,3 +1,47 @@
+/**
+ * 解析的蓝图数据结构
+ * 
+ * {
+ *   header: {
+ *     layout: number,         // 蓝图图标布局 (0-9)
+ *     icons: number[],        // 图标物品id
+ *     timeTicks: string,      // .NET ticks（早期格式为 null）
+ *     time: string,           // 格式化时间
+ *     gameVersion: string,    // 游戏版本号
+ *     shortDesc: string,      // 缩略图文字
+ *     author: string,         // 作者（0.10.32.25699+）
+ *     customVersion: string,  // 自定义版本（0.10.32.25699+）
+ *     properties: [{ key, value }], // 自定义属性（0.10.32.25699+）
+ *     desc: string,           // 蓝图介绍
+ *   },
+ *   version: number,
+ *   cursorOffset: {x, y},     // 鼠标锚点偏移
+ *   cursorTargetArea: number,
+ *   dragBoxSize: {x, y},      // 拖拽复制间隔
+ *   primaryAreaIdx: number,
+ *   areas: Area[],            // 蓝图片区
+ *   buildings: Building[],    // 建筑
+ *   patch: number,            // 预留字段（version >= 2）
+ *   reformData: {             // 地基铺设数据（version >= 2 且存在时）
+ *     rects: [{x, y, w, h, areaIndex, type, color}],
+ *     customReformColorMask: number,
+ *     customReformColors: number[],
+ *   } | null,
+ *   validFlag: boolean,       // 签名校验结果
+ * }
+ *
+ * Area     { index, parentIndex, tropicAnchor, areaSegments,
+ *            anchorLocalOffset: {x, y}, size: {x, y} }
+ * Building { index, areaIndex, localOffset: [{x,y,z}, {x,y,z}],
+ *            yaw: [a, b], tilt, pitch, tilt2, pitch2,   // 倾角仅传送带/分拣器
+ *            itemId, itemName, modelIndex, recipeId, filterId,
+ *            outputObjIdx, inputObjIdx,                  // 传送带连接关系
+ *            outputToSlot, inputFromSlot, outputFromSlot, inputToSlot,
+ *            outputOffset, inputOffset,
+ *            parameters: object|null,                    // 解码后的建筑参数，
+ *                                                       // 未知建筑为 { _defaultParamsBase64: string }
+ *            content: string|null }                      // 建筑备注（0.10.34.28281+）
+ */
 import { ticksTime } from '../utils.js';
 import {
   BinaryReader,
@@ -446,53 +490,3 @@ async function parseBlueprintString(blueprintString) {
 }
 
 export { parseBlueprintString };
-
-// Example usage:
-// import { parseBlueprintString } from './factoryParser.js';
-// const blueprint = await parseBlueprintString('BLUEPRINT:0,10,..."H4sI..."ABC...');
-// console.log(JSON.stringify(blueprint, null, 2));
-
-/**
- * parseBlueprintString 返回值结构（扁平对象，与参照项目 edit-dspblue-print 一致）
- *
- * {
- *   header: {
- *     layout: number,         // 蓝图图标布局 (0-9)
- *     icons: number[],        // 图标物品id
- *     timeTicks: string,      // .NET ticks（早期格式为 null）
- *     time: string,           // 格式化时间
- *     gameVersion: string,    // 游戏版本号
- *     shortDesc: string,      // 缩略图文字
- *     author: string,         // 作者（0.10.32.25699+）
- *     customVersion: string,  // 自定义版本（0.10.32.25699+）
- *     properties: [{ key, value }], // 自定义属性（0.10.32.25699+）
- *     desc: string,           // 蓝图介绍
- *   },
- *   version: number,          // 主体版本，1 或 2（0.10.33.26934+ 为 2）
- *   cursorOffset: {x, y},     // 鼠标锚点偏移
- *   cursorTargetArea: number,
- *   dragBoxSize: {x, y},      // 拖拽复制间隔
- *   primaryAreaIdx: number,
- *   areas: Area[],            // 蓝图片区
- *   buildings: Building[],    // 建筑
- *   patch: number,            // 预留字段（version >= 2）
- *   reformData: {             // 地基铺设数据（version >= 2 且存在时）
- *     rects: [{x, y, w, h, areaIndex, type, color}],
- *     customReformColorMask: number,
- *     customReformColors: number[],
- *   } | null,
- *   validFlag: boolean,       // 签名校验结果
- * }
- *
- * Area     { index, parentIndex, tropicAnchor, areaSegments,
- *            anchorLocalOffset: {x, y}, size: {x, y} }
- * Building { index, areaIndex, localOffset: [{x,y,z}, {x,y,z}],
- *            yaw: [a, b], tilt, pitch, tilt2, pitch2,   // 倾角仅传送带/分拣器
- *            itemId, itemName, modelIndex, recipeId, filterId,
- *            outputObjIdx, inputObjIdx,                  // 传送带连接关系
- *            outputToSlot, inputFromSlot, outputFromSlot, inputToSlot,
- *            outputOffset, inputOffset,
- *            parameters: object|null,                    // 解码后的建筑参数，
- *                                                       // 未知建筑为 { _defaultParamsBase64: string }
- *            content: string|null }                      // 建筑备注（0.10.34.28281+）
- */

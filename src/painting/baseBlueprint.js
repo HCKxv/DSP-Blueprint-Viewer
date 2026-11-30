@@ -30,11 +30,9 @@ export function makeBaseFromBlueprint(bp) {
   const shell = bp?.singleShell
   if (!shell) throw new Error('不是单层壳蓝图（只支持单层戴森壳）')
   return {
-    header: {
-      createdTicks: bp.header.createdTicks,
-      version: bp.header.version,
-    },
-    typeId: bp.typeId,
+    timeTicks: bp.timeTicks,
+    gameVersion: bp.gameVersion,
+    typeId: 1,
     singleShell: {
       nodes: shell.nodes ?? [],
       frames: shell.frames ?? [],

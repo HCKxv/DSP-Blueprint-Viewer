@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import BaseModal from '../BaseModal.vue'
 import { closeGenerateBlueprintModal, parseBlueprint, saveBlueprintText, store } from '../../stores/preview'
 import { 壳层描述转壳层数据 } from '../../blueprint/sphere/singleShellTextParser.js'
-import { blueprintTypeName } from '../../blueprint/sphere/sphereUtils.js'
 import { stringifyBlueprint } from '../../blueprint/sphere/sphereEncoder.js'
 import { show } from '../../stores/toast'
 
@@ -51,9 +50,7 @@ function buildBlueprint(): Record<string, any> {
   if (!raw) throw new Error('请输入壳层描述')
   const shell = 壳层描述转壳层数据(raw)
   return {
-    header: {},
     typeId: 1,
-    typeName: blueprintTypeName(1),
     singleShell: shell,
   }
 }
