@@ -18,16 +18,20 @@ export interface RichRenderOptions {
  * 投影出来的一个节点
  *
  * `start` / `end` 是它在原文里占的区间（图标占整个 `\tiek;`，`<br>` 占一个换行），
- * 编辑层要的原子区间就直接取自 `kind === 'icon'` 的那些节点。
+ * 编辑层要的原子区间就直接取自 `kind === 'icon'` 的那些节点；`\tag-;` 也占一个节点，整块算一个原子。
  */
 export type RichNode =
   | { kind: 'text', text: string, start: number, end: number }
   | { kind: 'break', start: number, end: number }
+  /** 空行的零宽占位（原文长度为 0） */
+  | { kind: 'fill', start: number, end: number }
   | {
     kind: 'icon'
     tag: string
     id: number
     name: string
+    /** `\tag-;` = 图标+名字 */
+    withName: boolean
     /** 原文片段（`\tiek;`），挂到 img 的 data-markup 上 */
     raw: string
     /** 图标 URL */
@@ -35,6 +39,9 @@ export type RichNode =
     start: number
     end: number
   }
+
+/** 图标节点 */
+type IconNode = Extract<RichNode, { kind: 'icon' }>
 
 /* ── 投影 ────────────────────────────────────────────── */
 
@@ -53,6 +60,7 @@ export function projectRichText(text: string, options: RichRenderOptions): RichN
           tag: segment.tag,
           id: segment.id,
           name: segment.name,
+          withName: segment.withName,
           raw,
           icon,
           start: at,
@@ -76,7 +84,20 @@ export function projectRichText(text: string, options: RichRenderOptions): RichN
       }
     }
   }
-  return nodes
+
+  // 空行只有 <br> 时光标没有布局矩形: 每个空行行首补一个零宽占位（首行 / 中间 / 末尾）
+  const out: RichNode[] = []
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i]
+    if (node.kind === 'break' && (i === 0 || nodes[i - 1].kind === 'break')) {
+      out.push({ kind: 'fill', start: node.start, end: node.start })
+    }
+    out.push(node)
+  }
+  if (nodes.length && nodes[nodes.length - 1].kind === 'break') {
+    out.push({ kind: 'fill', start: at, end: at })
+  }
+  return out
 }
 
 /** 节点表 → DOM；能就地更新就就地更新（免得每敲一个字都重建图标节点） */
@@ -99,21 +120,56 @@ export function mountRichText(el: HTMLElement, nodes: RichNode[]): void {
 function sameShape(dom: Node, node: RichNode): boolean {
   if (node.kind === 'text') return dom.nodeType === Node.TEXT_NODE
   if (dom.nodeType !== Node.ELEMENT_NODE) return false
-  const tag = (dom as HTMLElement).tagName
-  return node.kind === 'break' ? tag === 'BR' : tag === 'IMG'
+  const el = dom as HTMLElement
+  if (node.kind === 'break') return el.tagName === 'BR'
+  if (node.kind === 'fill') return el.tagName === 'SPAN' && el.hasAttribute('data-fill')
+  if (!node.withName) return el.tagName === 'IMG'
+  // 图标+名字: 结构对不上就重建
+  const name = el.lastElementChild
+  return el.tagName === 'SPAN'
+    && el.classList.contains('rich-icon-label')
+    && el.contentEditable === 'false'
+    && el.firstElementChild?.tagName === 'IMG'
+    && name !== el.firstElementChild
+    && name?.classList.contains('rich-icon-name') === true
 }
 
 function createNode(doc: Document, node: RichNode): Node {
   if (node.kind === 'text') return doc.createTextNode(node.text)
   if (node.kind === 'break') return doc.createElement('br')
+  if (node.kind === 'fill') {
+    // 空行占位: 行内放一个零宽文本，光标才有落点
+    const span = doc.createElement('span')
+    span.className = 'rich-fill'
+    span.dataset.fill = ''
+    span.setAttribute('aria-hidden', 'true')
+    span.appendChild(doc.createTextNode('\u200B'))
+    return span
+  }
 
   const img = doc.createElement('img')
   img.className = 'rich-icon'
-  // 原子节点: 光标停在它前后、退格整块删。别加 contenteditable="false" ——
-  // 那会被当成"不可编辑屏障"，连续图标之间方向键要按两下才跨得过去
+  // 别给 img 加 contenteditable="false": 连续图标之间方向键会卡两下
   img.draggable = false
-  updateNode(img, node)
-  return img
+
+  if (!node.withName) {
+    updateNode(img, node)
+    return img
+  }
+
+  // 图标+名字整块 contenteditable="false": 名字可选中但不可编辑，光标只停在整块前后
+  const box = doc.createElement('span')
+  box.className = 'rich-icon-label'
+  box.contentEditable = 'false'
+  box.appendChild(img)
+
+  const name = doc.createElement('span')
+  name.className = 'rich-icon-name'
+  name.textContent = node.name
+  box.appendChild(name)
+
+  updateNode(box, node)
+  return box
 }
 
 function updateNode(dom: Node, node: RichNode): void {
@@ -121,9 +177,22 @@ function updateNode(dom: Node, node: RichNode): void {
     if (dom.nodeValue !== node.text) dom.nodeValue = node.text
     return
   }
-  if (node.kind === 'break') return
+  if (node.kind === 'break' || node.kind === 'fill') return
 
-  const img = dom as HTMLImageElement
+  if (node.withName) {
+    const box = dom as HTMLElement
+    if (box.dataset.markup !== node.raw) box.dataset.markup = node.raw
+    // 名字和图标一起就地更新
+    const name = box.lastElementChild
+    if (name && name.textContent !== node.name) name.textContent = node.name
+    if (box.firstElementChild) updateIcon(box.firstElementChild as HTMLImageElement, node)
+    return
+  }
+  updateIcon(dom as HTMLImageElement, node)
+}
+
+/** 更新图标属性（名字同时进 alt / title） */
+function updateIcon(img: HTMLImageElement, node: IconNode): void {
   // 比属性而不是比 DOM 属性: src 读出来是绝对地址，和投影里的相对地址对不上
   if (img.getAttribute('src') !== node.icon) img.setAttribute('src', node.icon)
   if (img.dataset.markup !== node.raw) img.dataset.markup = node.raw
@@ -153,15 +222,18 @@ function appendText(parent: Node, out: string[]): void {
     if (child.nodeType !== Node.ELEMENT_NODE) continue
 
     const el = child as HTMLElement
+    // 空行占位不属于原文
+    if (el.hasAttribute('data-fill')) continue
     if (el.tagName === 'BR') {
       out.push('\n')
       continue
     }
-    if (el.tagName === 'IMG') {
+    // 图标 / 图标+名字: 原文在 data-markup 上
+    if (el.hasAttribute('data-markup')) {
       out.push(el.dataset.markup ?? '')
       continue
     }
-    // 认不出的元素按内容读（投影只会产生上面三种节点，这一支是防御）
+    // 认不出的元素按内容读（投影只会产生上面几种节点，这一支是防御）
     appendText(el, out)
   }
 }
@@ -175,8 +247,9 @@ function textLengthOf(node: Node | null): number {
   if (node.nodeType !== Node.ELEMENT_NODE) return 0
 
   const el = node as HTMLElement
-  if (el.tagName === 'IMG') return (el.dataset.markup ?? '').length
   if (el.tagName === 'BR') return 1
+  if (el.hasAttribute('data-fill')) return 0
+  if (el.hasAttribute('data-markup')) return (el.dataset.markup ?? '').length
 
   const out: string[] = []
   appendText(el, out)
@@ -202,19 +275,44 @@ function prefixLength(parent: Node, target: Node): number | null {
   for (let i = 0; i < children.length; i += 1) {
     const child = children[i]
     if (child.nodeType !== Node.ELEMENT_NODE) continue
-    const tag = (child as HTMLElement).tagName
-    if (tag === 'BR' || tag === 'IMG') continue
-    const inner = prefixLength(child, target)
+    const el = child as HTMLElement
+    // 原子节点 / 占位内部没有字符位: 落在里面就贴到节点前面
+    if (el.tagName === 'BR' || el.hasAttribute('data-markup') || el.hasAttribute('data-fill')) {
+      if (el.contains(target)) return lengthBeforeChild(parent, i)
+      continue
+    }
+    const inner = prefixLength(el, target)
     if (inner !== null) return lengthBeforeChild(parent, i) + inner
   }
   return null
 }
 
 /** 容器里的一个 DOM 落点（container, offset）→ 原文偏移 */
-function offsetAtPoint(el: HTMLElement, container: Node, offset: number): number | null {
+function offsetAtPoint(
+  el: HTMLElement,
+  container: Node,
+  offset: number,
+  side: 'start' | 'end' = 'start',
+): number | null {
   // 落点就在容器上: Chromium 把"紧挨着某个子节点"表示成 (容器, 子节点下标)，
   // 所以下标 k 的含义是"第 k 个子节点之前"，不是"跨过了它"
   if (container === el) return lengthBeforeChild(el, offset)
+
+  // 空行占位里没有原文，落点算行首
+  const fill = fillOf(container)
+  if (fill) return prefixLength(el, fill)
+
+  // 原子节点内部没有字符位: 起点贴前、终点贴后
+  const atom = atomOf(container)
+  if (atom) {
+    const start = prefixLength(el, atom)
+    if (start === null) return null
+    const end = start + textLengthOf(atom)
+    if (atom !== container) return side === 'end' ? end : start
+    // 原子本身: 贴前 / 贴后；中间位置按端点侧取
+    if (offset <= 0) return start
+    return offset >= atom.childNodes.length ? end : side === 'end' ? end : start
+  }
 
   const base = prefixLength(el, container)
   if (base === null) return null
@@ -222,14 +320,30 @@ function offsetAtPoint(el: HTMLElement, container: Node, offset: number): number
   if (container.nodeType === Node.TEXT_NODE) {
     return base + Math.max(0, Math.min(offset, textLengthOf(container)))
   }
-  // 元素（图标 / `<br>`）内部没有字符位: 偏移 0 贴前面，其余贴后面
+  // 元素（图标 / 图标+名字 / `<br>`）内部没有字符位: 偏移 0 贴前面，其余贴后面
   return base + (offset <= 0 ? 0 : textLengthOf(container))
+}
+
+/** 节点所在的原子节点 */
+function atomOf(node: Node): HTMLElement | null {
+  const el = node.nodeType === Node.ELEMENT_NODE ? node as HTMLElement : node.parentElement
+  const atom = el?.closest('[data-markup]')
+  return atom ? atom as HTMLElement : null
+}
+
+/** 节点所在的空行占位 */
+function fillOf(node: Node): HTMLElement | null {
+  const el = node.nodeType === Node.ELEMENT_NODE ? node as HTMLElement : node.parentElement
+  const fill = el?.closest('[data-fill]')
+  return fill ? fill as HTMLElement : null
 }
 
 /** 节点在原文里的区间（图标给的是整个标记的区间） */
 export function spanOfNode(el: HTMLElement, node: Node): TextSpan | null {
-  const start = prefixLength(el, node)
-  return start === null ? null : { start, end: start + textLengthOf(node) }
+  const atom = atomOf(node)
+  if (!atom || !el.contains(atom)) return null
+  const start = prefixLength(el, atom)
+  return start === null ? null : { start, end: start + textLengthOf(atom) }
 }
 
 /** 贴在这个子节点前面的落点（优先用文本节点表示，边界最可靠） */
@@ -247,6 +361,11 @@ function boundaryBefore(el: HTMLElement, children: Node[], index: number): { con
 function boundaryAfter(el: HTMLElement, children: Node[], index: number): { container: Node, offset: number } {
   const next = children[index + 1]
   if (next && next.nodeType === Node.TEXT_NODE) return { container: next, offset: 0 }
+  // 后接空行占位: 光标放进占位里的零宽文本
+  if (next && next.nodeType === Node.ELEMENT_NODE && (next as HTMLElement).hasAttribute('data-fill')) {
+    const text = (next as HTMLElement).firstChild
+    if (text && text.nodeType === Node.TEXT_NODE) return { container: text, offset: 0 }
+  }
   return { container: el, offset: index + 1 }
 }
 
@@ -266,10 +385,16 @@ function pointAtOffset(el: HTMLElement, pos: number, preferBefore: boolean): { c
       if (child.nodeType === Node.TEXT_NODE) {
         return pos <= at ? boundaryBefore(el, children, i) : { container: child, offset: pos - at }
       }
-      const tag = (child as HTMLElement).tagName
-      if (tag !== 'BR' && tag !== 'IMG') {
+      const childEl = child as HTMLElement
+      if (childEl.hasAttribute('data-fill')) {
+        // 空行占位: 光标放进里面的零宽文本
+        const text = childEl.firstChild
+        if (text && text.nodeType === Node.TEXT_NODE) return { container: text, offset: 0 }
+        return boundaryBefore(el, children, i)
+      }
+      if (childEl.tagName !== 'BR' && !childEl.hasAttribute('data-markup')) {
         // 认不出的元素（不该出现）: 递归进去找落点
-        return pointAtOffset(child as HTMLElement, pos - at, preferBefore)
+        return pointAtOffset(childEl, pos - at, preferBefore)
       }
       const into = pos - at
       const snapBefore = into <= 0 ? preferBefore : into * 2 < size
@@ -332,14 +457,39 @@ export function readSelection(el: HTMLElement): TextSpan | null {
   const range = selection.getRangeAt(0)
   if (!el.contains(range.startContainer)) return null
 
-  const start = offsetAtPoint(el, range.startContainer, range.startOffset)
+  // 折叠光标落在原子内部时按整块后面算
+  const collapsed = range.collapsed
+  const start = offsetAtPoint(el, range.startContainer, range.startOffset, collapsed ? 'end' : 'start')
   if (start === null) return null
+  if (collapsed) return { start, end: start }
 
   const end = el.contains(range.endContainer)
-    ? offsetAtPoint(el, range.endContainer, range.endOffset)
+    ? offsetAtPoint(el, range.endContainer, range.endOffset, 'end')
     : null
   const to = end ?? textLengthOf(el)
   return to >= start ? { start, end: to } : { start: to, end: start }
+}
+
+/** 落点是否在原子内部（贴前 / 贴后的边界不算） */
+function insideAtom(node: Node, offset: number): boolean {
+  const el = node.nodeType === Node.ELEMENT_NODE ? node as HTMLElement : node.parentElement
+  const atom = el?.closest('[data-markup]')
+  if (!atom) return false
+  if (atom === node) return offset > 0 && offset < atom.childNodes.length
+  return true
+}
+
+/** 原生选区落进原子内部时，按逻辑偏移挪到外侧 */
+export function snapAtomSelection(el: HTMLElement, span: TextSpan): void {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0) return
+
+  const range = selection.getRangeAt(0)
+  if (!el.contains(range.startContainer)) return
+  if (!insideAtom(range.startContainer, range.startOffset)
+    && !insideAtom(range.endContainer, range.endOffset)) return
+
+  writeSelection(el, span.start, span.end)
 }
 
 /** 屏幕坐标 → 原文偏移（拖放时按落点定光标用） */

@@ -16,7 +16,7 @@ const PATTERN_TEXTURES = [tex0, tex1, tex2, tex3, tex4, tex5, tex6];
 // 每个图案一张线蒙版: 中性灰、峰值 1.0，边缘过渡比发光图更细腻
 const PATTERN_COUNT = 7;
 // 图案线覆盖率差别大（2.75%~16.32%），按覆盖率补增益把各图案平均亮度拉平
-const PATTERN_GAIN = [1.67, 2.5, 2.5, 0.83, 2.17, 1.67, 1.25];
+const PATTERN_GAIN = [1.67, 2.5, 2.5, 0.83, 2.17, 1.67, 0.93];
 const WALL_GAIN = 2.0;    // 线提亮倍数（漫反射部分）
 const PATTERN_GLOW = 1.1; // 线另加的自发光
 const MASK_LOW = 0.155;   // 蒙版贴图 → 线蒙版的归一化窗口（贴图线是软边，窗口窄一点线才清楚）

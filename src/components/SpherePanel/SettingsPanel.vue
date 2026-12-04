@@ -178,7 +178,7 @@ function onSailDensityInput(e: Event) {
 }
 
 .menu-header {
-  padding: 6px 0;
+  padding: 6px 20px 6px 0;
   color: var(--fg-secondary);
   font-size: 13px;
   font-weight: bold;

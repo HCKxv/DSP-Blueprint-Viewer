@@ -4,13 +4,14 @@ import type { TagInfo } from './tagCatalog.ts'
 /**
  * 原始文本层: 标记文法 + 编辑操作
  *
- * 字段里唯一的一份真相是 `text` —— 一段带 `\tag;` 标记的纯文本。这一层只认字符串和字符偏移，
+ * 字段里唯一的一份真相是 `text` —— 一段带 `\tag;` / `\tag-;` 标记的纯文本。这一层只认字符串和字符偏移，
  * 不碰 DOM、不碰 Vue、不认识图标；显示层（richTextDom）负责把它投影成"文字 + 图标 + 换行"。
- * 位置单位是原文里的字符偏移（UTF-16）: 图标占它那段标记的长度（`\tiek;` 算 6 个）。
+ * 位置单位是原文里的字符偏移（UTF-16）: 图标按整段标记算长度。
  */
 
 /* ── 标记文法 ──────────────────────────────────────────
-   一个标记就是 `\` + 名字 + `;` 三部分连在一起，**出现在哪儿都算**，不看前后 */
+   一个标记是 `\` + 名字 + `;`，名字后带 `-` 就是游戏里的「图标+名字」（`\tag-;`）；
+   标记出现在哪儿都算，不看前后 */
 
 /** 富文本片段：文字 或 图标（图标 id 交给界面去取图） */
 export type RichSegment =
@@ -20,6 +21,8 @@ export type RichSegment =
     tag: string
     id: number
     name: string
+    /** `\tag-;` = 图标+名字 */
+    withName: boolean
     /** 原文片段（`\tiek;`），重拼回文本时原样写回 */
     raw: string
   }
@@ -34,7 +37,7 @@ function matchTag(text: string, start: number): TagInfo | null {
   return null
 }
 
-/** 把带标记的文本拆成 文字 / 图标 片段；认不出来的一律原样保留为文字（绝不吞字符） */
+/** 把带标记的文本拆成 文字 / 图标 片段；认不出来的原样保留（绝不吞字符） */
 export function parseRichText(input: string): RichSegment[] {
   const text = input ?? ''
   const segments: RichSegment[] = []
@@ -55,7 +58,7 @@ export function parseRichText(input: string): RichSegment[] {
       continue
     }
 
-    // 名字后面必须紧跟 `;`，否则整段按普通文字收下、从名字之后继续扫
+    // 名字后面必须是 `;` 或 `-;`，否则按普通文字收下、从名字之后继续扫
     const hit = matchTag(text, i + 1)
     if (!hit) {
       buffer += text[i]
@@ -63,6 +66,8 @@ export function parseRichText(input: string): RichSegment[] {
       continue
     }
     let next = i + 1 + hit.tag.length
+    const withName = text[next] === '-'
+    if (withName) next += 1
     if (text[next] !== ';') {
       buffer += text.slice(i, next)
       i = next
@@ -76,6 +81,7 @@ export function parseRichText(input: string): RichSegment[] {
       tag: hit.tag,
       id: hit.id,
       name: hit.name,
+      withName,
       raw: text.slice(i, next),
     })
     i = next

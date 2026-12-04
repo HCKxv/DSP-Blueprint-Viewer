@@ -9,7 +9,7 @@ import { iconUrl } from '../../factory/icon/iconUrls'
  * 没有输入、没有状态，只有"文本变了就重投影"这一个方向，也不需要 v-html。
  */
 const props = defineProps<{
-  /** 原始文本（带 \tag; 标记） */
+  /** 原始文本（带 \tag; / \tag-; 标记） */
   text: string
 }>()
 

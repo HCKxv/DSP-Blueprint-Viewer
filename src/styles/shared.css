@@ -376,6 +376,15 @@
   margin: 0 1px;
 }
 
+/* `\tag-;`（图标+名字）: 整块可选中、不可编辑 */
+.rich-icon-label {
+  white-space: nowrap;
+}
+
+.rich-icon-label .rich-icon-name {
+  margin-left: 2px;
+}
+
 /* 通用滑杆，--range-fill 由使用方给出 */
 .range-slider {
   -webkit-appearance: none;

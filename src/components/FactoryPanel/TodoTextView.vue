@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 只读待办文本：\tag; 图标、[-]/[+] 复选框、逐字符文本颜色 */
+/** 只读待办文本：\tag; / \tag-;（图标+名字）图标、[-]/[+] 复选框、逐字符文本颜色 */
 import { computed } from 'vue'
 import { parseRichText } from '../../factory/richText/richText.js'
 import { iconUrl } from '../../factory/icon/iconUrls.js'
@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{
 
 type Segment =
   | { type: 'text'; text: string; color: string | null }
-  | { type: 'icon'; icon: string; name: string }
+  | { type: 'icon'; icon: string; name: string; withName: boolean }
   | { type: 'checkbox'; checked: boolean; color: string | null }
   | { type: 'break' }
 
@@ -64,7 +64,7 @@ const segments = computed<Segment[]>(() => {
     if (part.type === 'icon') {
       const icon = iconUrl(part.id)
       if (icon) {
-        out.push({ type: 'icon', icon, name: part.name })
+        out.push({ type: 'icon', icon, name: part.name, withName: part.withName })
         offset += part.raw.length
       } else {
         pushTextSegment(part.raw)
@@ -88,12 +88,10 @@ const hasContent = computed(() => segments.value.some((segment) => {
     <template v-if="hasContent">
       <template v-for="(segment, index) in segments" :key="index">
         <br v-if="segment.type === 'break'" />
-        <img
-          v-else-if="segment.type === 'icon'"
-          class="todo-text-icon"
-          :src="segment.icon"
-          :alt="segment.name"
-        />
+        <template v-else-if="segment.type === 'icon'">
+          <img class="todo-text-icon" :src="segment.icon" :alt="segment.name" />
+          <span v-if="segment.withName" class="todo-text-icon-name">{{ segment.name }}</span>
+        </template>
         <span
           v-else-if="segment.type === 'checkbox'"
           class="todo-text-checkbox"
@@ -141,6 +139,12 @@ const hasContent = computed(() => segments.value.some((segment) => {
   object-fit: contain;
   vertical-align: -3px;
   margin: 0 1px;
+}
+
+/* `\tag-;` 的名字 */
+.todo-text-icon-name {
+  margin-left: 1px;
+  white-space: nowrap;
 }
 
 .todo-text-checkbox {

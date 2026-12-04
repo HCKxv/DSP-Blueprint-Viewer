@@ -19,6 +19,7 @@ import {
   readSelection,
   revealCaret,
   serializeRichText,
+  snapAtomSelection,
   spanOfNode,
   writeSelection,
 } from '../../factory/richText/richTextDom'
@@ -27,12 +28,12 @@ import { iconUrl } from '../../factory/icon/iconUrls'
 /**
  * 可编辑的富文本字段（两层结构）
  *
- * 真相是一段带 `\tag;` 标记的纯文本，DOM 只是它的投影: 浏览器事件 → 原文上的一次替换 →
+ * 真相是一段带 `\tag;` / `\tag-;` 标记的纯文本，DOM 只是它的投影: 浏览器事件 → 原文上的一次替换 →
  * 重画投影 → 光标按字符偏移放回去。撤销栈也建在原文上，不借浏览器的编辑模型；
  * 只有 onInput 那条兜底会反过来读 DOM（浏览器自己动过 DOM 的情况）。
  */
 const props = withDefaults(defineProps<{
-  /** 原始文本（带 `\tag;` 标记） */
+  /** 原始文本（带 `\tag;` / `\tag-;` 标记） */
   modelValue: string
   /** input 单行 / area 多行 / label 属性名 */
   variant?: 'input' | 'area' | 'label'
@@ -135,7 +136,11 @@ function syncSelection() {
   const node = el.value
   if (!node) return
   const range = readSelection(node)
-  if (range) sel.value = range
+  if (range) {
+    sel.value = range
+    // 光标落进图标+名字内部时挪到外侧
+    snapAtomSelection(node, range)
+  }
   revealCaret(node)
 }
 
@@ -360,7 +365,7 @@ function onDrop(e: DragEvent) {
 /* ── 鼠标 ────────────────────────────────────────────── */
 
 /**
- * 点在图标上的定位: 按左半边还是右半边，把光标放到图标前 / 后
+ * 点在图标（或图标+名字）上的定位: 按左半边还是右半边，把光标放到整个标记前 / 后
  *
  * Chromium 把 contenteditable 里的 `<img>` 当整体，点它一律把光标放到后面，
  * 于是连续图标之间插不进光标。
@@ -368,12 +373,16 @@ function onDrop(e: DragEvent) {
 function onMouseDown(e: MouseEvent) {
   const node = el.value
   const target = e.target as HTMLElement | null
-  if (!node || !target || target.tagName !== 'IMG') return
+  if (!node || !target) return
 
-  const span = target.dataset.markup ? spanOfNode(node, target) : null
+  // 图标 / 图标+名字的整块
+  const atom = target.closest('[data-markup]')
+  if (!atom) return
+
+  const span = spanOfNode(node, atom)
   if (!span) return
 
-  const rect = target.getBoundingClientRect()
+  const rect = atom.getBoundingClientRect()
   const offset = e.clientX >= rect.left + rect.width / 2 ? span.end : span.start
 
   // 拦掉默认行为，否则浏览器随后又会按它自己的规则把光标挪到图标后面；聚焦也一并自己补上
