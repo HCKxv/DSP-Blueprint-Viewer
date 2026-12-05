@@ -1685,6 +1685,7 @@ class FactoryPreview {
 
   /**
    * 把一组连接画出来: 两半板条各用本端颜色，箭头用 arrowColor（输出端）。位姿尺寸都取自 _linkPieces。
+   * 拾取: 板条归本端带子（本端是建筑就退回连接里的带子），箭头归输出端 a 的带子。
    */
   _addConnectors(links) {
     /** 按颜色分组: 每种颜色一个 InstancedMesh */
@@ -1693,20 +1694,29 @@ class FactoryPreview {
       if (!perColor.has(color)) perColor.set(color, { slabs: [], arrows: [] });
       return perColor.get(color);
     };
+    const beltAtEnd = (self, selfIsBelt, other, otherIsBelt) => (
+      selfIsBelt ? self : (otherIsBelt ? other : null)
+    );
 
     const dummy = new THREE.Object3D();
     let n = 0;
     for (const { a, b, colorA, colorB, arrowColor } of links) {
       const pieces = this._linkPieces(a, b);
       if (!pieces) continue;
+      const beltA = isBelt(a.itemId);
+      const beltB = isBelt(b.itemId);
+      const ownerA = beltAtEnd(a, beltA, b, beltB);
+      const ownerB = beltAtEnd(b, beltB, a, beltA);
+      const arrowOwner = beltA ? a : (beltB ? b : null);
       for (const piece of pieces) {
         dummy.position.copy(piece.position);
         dummy.quaternion.copy(piece.quaternion);
         dummy.scale.copy(piece.size);
         dummy.updateMatrix();
-        // 前两件是板条，第三件是箭头
-        if (piece.kind === 'arrow') bucketOf(arrowColor).arrows.push(dummy.matrix.clone());
-        else bucketOf(piece.kind === 'slabA' ? colorA : colorB).slabs.push(dummy.matrix.clone());
+        const owner = piece.kind === 'slabA' ? ownerA : (piece.kind === 'slabB' ? ownerB : arrowOwner);
+        const instance = { matrix: dummy.matrix.clone(), owner };
+        if (piece.kind === 'arrow') bucketOf(arrowColor).arrows.push(instance);
+        else bucketOf(piece.kind === 'slabA' ? colorA : colorB).slabs.push(instance);
       }
       n += 1;
     }
@@ -1722,8 +1732,10 @@ class FactoryPreview {
           bucket.slabs.length,
         );
         mesh.name = 'factory-connector-slabs';
-        bucket.slabs.forEach((matrix, k) => mesh.setMatrixAt(k, matrix));
+        bucket.slabs.forEach(({ matrix }, k) => mesh.setMatrixAt(k, matrix));
         mesh.instanceMatrix.needsUpdate = true;
+        // 拾取: instanceId → 板条那一端的带子
+        mesh.userData.pickBuildings = bucket.slabs.map(({ owner }) => owner);
         group.add(mesh);
       }
       if (bucket.arrows.length) {
@@ -1735,8 +1747,10 @@ class FactoryPreview {
           bucket.arrows.length,
         );
         mesh.name = 'factory-connector-arrows';
-        bucket.arrows.forEach((matrix, k) => mesh.setMatrixAt(k, matrix));
+        bucket.arrows.forEach(({ matrix }, k) => mesh.setMatrixAt(k, matrix));
         mesh.instanceMatrix.needsUpdate = true;
+        // 拾取: instanceId → 箭头（输出端）的带子
+        mesh.userData.pickBuildings = bucket.arrows.map(({ owner }) => owner);
         group.add(mesh);
       }
     }
