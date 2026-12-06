@@ -80,88 +80,27 @@ function decodeCell(cell) {
 // 解析蓝图头部
 // 新版（flag0=1，0.10.32.25699+）：1,layout,icons(5),0,ticks,version,shortDesc,author,customVersion,externalFields,desc（15 字段）
 // 旧版（flag0=0）：0,layout,icons(5),0,ticks,version,shortDesc,desc（12 字段）
-// 更早期：0,layout,icons(2),version（5 字段）
 function parseHeader(headerString) {
   const cells = headerString.split(',');
-  if (cells.length < 5) {
-    throw new Error(`蓝图头部字段过少：${headerString}`);
-  }
-
   // 首个字段：0 = 旧版头部，1 = 新版头部（含作者/版本/额外属性）
   const flag0 = Number(cells[0]);
   if (flag0 !== 0 && flag0 !== 1) {
-    throw new Error(`蓝图头部首个字段非法：${cells[0]}`);
+    throw new Error(`蓝图头首个字段非法：${cells[0]}`);
   }
-
-  const layout = Number(cells[1]);
-  if (!Number.isInteger(layout)) {
-    throw new Error(`蓝图头部图标布局非法：${cells[1]}`);
+  if (cells.length < (flag0 >= 1 ? 15 : 12)) {
+    throw new Error(`蓝图头字段不足：${headerString}`);
   }
-
-  // 定位游戏版本号（形如 0.10.28.21150）
-  const versionIdx = cells.findIndex((c, i) => i >= 2 && /^\d+(\.\d+){2,3}$/.test(c));
-  if (versionIdx < 0) {
-    throw new Error(`蓝图头部缺少游戏版本号：${headerString}`);
-  }
-  const gameVersion = cells[versionIdx];
-
-  let icons;
-  let timeTicks = null;
-  let shortDesc = '';
-  let desc = '';
-  let author = '';
-  let customVersion = '';
-  let externalFields = '';
-
-  if (cells.length >= 15 && flag0 === 1) {
-    // 新版头部：字段位置固定
-    icons = cells.slice(2, 7).map((s) => Number(s) || 0);
-    timeTicks = cells[8];
-    shortDesc = decodeCell(cells[10]);
-    author = decodeCell(cells[11]);
-    customVersion = decodeCell(cells[12]);
-    externalFields = decodeCell(cells[13]);
-    desc = decodeCell(cells[14]);
-  } else if (cells.length >= 12 && flag0 === 0 && /^\d+$/.test(cells[8])) {
-    // 旧版头部（12 字段）
-    icons = cells.slice(2, 7).map((s) => Number(s) || 0);
-    timeTicks = cells[8];
-    shortDesc = decodeCell(cells[10]);
-    desc = decodeCell(cells[11]);
-  } else {
-    // 早期格式：图标为版本号前的小整数，时间戳为大数
-    icons = [];
-    for (let i = 2; i < versionIdx; i += 1) {
-      const v = Number(cells[i]);
-      if (!Number.isFinite(v) || !Number.isInteger(v)) continue;
-      if (Math.abs(v) >= 1e11) {
-        timeTicks = cells[i]; // 时间戳（.NET ticks）
-        continue;
-      }
-      icons.push(v);
-    }
-    // 有时间戳的格式中，图标数组后固定跟一个占位 0
-    if (timeTicks !== null && icons.length > 2 && icons[icons.length - 1] === 0) {
-      icons.pop();
-    }
-  }
-
-  // 图标位统一成 5 个: 旧版/早期格式不足的补 0
-  icons = Array.from({ length: 5 }, (_, i) => {
-    return Number(icons[i]) || 0;
-  });
-
   return {
-    layout,
-    icons,
-    timeTicks,
-    time: timeTicks !== null ? ticksTime(timeTicks) : null,
-    gameVersion,
-    shortDesc,
-    author,
-    customVersion,
-    properties: parseExternalFields(externalFields),
-    desc,
+    layout: Number(cells[1]),
+    icons: cells.slice(2, 7).map((s) => Number(s) || 0),
+    timeTicks: cells[8],
+    time: ticksTime(cells[8]),
+    gameVersion: cells[9],
+    shortDesc: decodeCell(cells[10]),
+    author: flag0 >= 1 ? decodeCell(cells[11]) : "",
+    customVersion: flag0 >= 1 ? decodeCell(cells[12]) : "",
+    properties: flag0 >= 1 ? parseExternalFields(decodeCell(cells[13])) : [],
+    desc: flag0 >= 1 ? decodeCell(cells[14]) : decodeCell(cells[11]),
   };
 }
 
@@ -475,8 +414,9 @@ async function parseBlueprintString(blueprintString) {
   } catch (err) {
     const errMessage = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `${errMessage}（蓝图版本 ${header.gameVersion}${
-        validFlag ? '' : '，签名不符，蓝图可能被修改'
+      `${errMessage}（${validFlag
+        ? `蓝图版本 ${header.gameVersion}`
+        : '签名不符，蓝图可能被修改'
       }）`,
       { cause: err },
     );

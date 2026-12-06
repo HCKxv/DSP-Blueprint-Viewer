@@ -1,4 +1,4 @@
-import { ticksTime, getCurrentTicks, compareVersion } from '../utils.js';
+import { getCurrentTicks } from '../utils.js';
 import {
   BinaryWriter,
   encodeBase64Gzip,
@@ -139,9 +139,7 @@ function buildHeader(blueprint) {
   const layout = header.layout ?? 0;
   const icons = normalizeIcons(header.icons);
   const ticks = header.timeTicks ?? getCurrentTicks();
-  const gameVersion = compareVersion(header.gameVersion || '', DEFAULT_GAME_VERSION) > 0
-    ? header.gameVersion
-    : DEFAULT_GAME_VERSION;
+  const gameVersion = header.gameVersion ?? DEFAULT_GAME_VERSION;
   const shortDesc = header.shortDesc ?? '';
   const author = header.author ?? '';
   const customVersion = header.customVersion ?? '';
