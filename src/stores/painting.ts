@@ -600,7 +600,7 @@ export function clearImportedBase() {
 // 导出彩绘蓝图
 // ─────────────────────────────────────────────────────────────
 
-const desc = `\\s403;必须勾选【粘贴地基调色盘设置】\\s403;`
+const desc = `\\s403;必须勾选【粘贴地基调色盘设置】\\s403;\n\n由https://hckxv.github.io/DSP-Blueprint-Viewer/生成`
 
 /** 地基蓝图的缓存: 合并矩形 + 编码一次比较费（几十万格），缓存到下次重新生成 */
 let foundationBlueprintCache: { paint: FoundationPaint, text: Promise<string> } | null = null

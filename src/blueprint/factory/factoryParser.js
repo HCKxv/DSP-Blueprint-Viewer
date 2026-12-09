@@ -5,7 +5,7 @@
  *   header: {
  *     layout: number,         // 蓝图图标布局 (0-9)
  *     icons: number[],        // 图标物品id
- *     timeTicks: string,      // .NET ticks（早期格式为 null）
+ *     timeTicks: string,      // .NET ticks
  *     time: string,           // 格式化时间
  *     gameVersion: string,    // 游戏版本号
  *     shortDesc: string,      // 缩略图文字
