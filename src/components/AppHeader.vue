@@ -20,17 +20,32 @@ const titleTool = computed(() => {
   const tool = TOOLS.find((t) => t.id === activeTool.value) ?? TOOLS[0]
   return tool.title ?? tool.label
 })
+
+function onToolSelect(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const found = TOOLS.find((t) => t.id === value)
+  if (found) activeTool.value = found.id
+}
 </script>
 
 <template>
   <div class="app-header">
-    <span class="header-extra"><img class="app-logo" :src="logo" /></span>
-    <span class="header-extra">戴森球计划·{{ titleTool }}</span>
+    <span><img class="app-logo" :src="logo" /></span>
+    <span>戴森球计划<span class="header-title-tool">·{{ titleTool }}</span></span>
     <ToolSlider
       v-model="activeTool"
       class="header-tool-switch"
       :items="toolItems"
     />
+    <select
+      class="header-tool-select"
+      :value="activeTool"
+      @change="onToolSelect"
+    >
+      <option v-for="item in toolItems" :key="item.value" :value="item.value">
+        {{ item.label }}
+      </option>
+    </select>
 
     <span class="header-right">
       <button
@@ -120,6 +135,42 @@ const titleTool = computed(() => {
   justify-content: center;
 }
 
+/* 宽屏隐藏，窄屏才出来顶替滑块 */
+.header-tool-select {
+  display: none;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 22px 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-stage);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+  /* 箭头用背景画，避开各浏览器默认样式差异 */
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--fg-secondary) 50%),
+    linear-gradient(135deg, var(--fg-secondary) 50%, transparent 50%);
+  background-position: calc(100% - 11px) center, calc(100% - 7px) center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.header-tool-select option {
+  background: var(--bg-secondary);
+  color: var(--fg);
+}
+
+.header-tool-select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
 @media (max-width: 960px) {
   .header-version {
     display: none;
@@ -131,12 +182,23 @@ const titleTool = computed(() => {
 }
 
 @media (max-width: 720px) {
-  .header-extra {
+  .header-title-tool {
     display: none;
   }
 
   .header-tool-switch {
+    display: none;
+  }
+
+  .header-tool-select {
+    display: block;
     margin-left: 0;
+  }
+}
+
+@media (max-width: 400px) {
+  .header-right {
+    display: none;
   }
 }
 </style>
