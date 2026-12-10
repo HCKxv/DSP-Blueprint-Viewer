@@ -31,6 +31,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,svg,png,json}'],
         globIgnores: ['changelog.json', 'footer-links.json'],
+        // workbox 默认 2 MiB 上限。
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       // 开发服务器不启用 PWA
       devOptions: {

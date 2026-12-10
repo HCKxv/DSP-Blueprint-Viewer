@@ -7,6 +7,7 @@ node_modules/
 .npm-cache/
 .pnpm-store/
 dev-dist/
+.tmp*
 
 logs/
 *.log
