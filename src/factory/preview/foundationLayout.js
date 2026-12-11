@@ -5,6 +5,7 @@
  * rect 是区本地格坐标（x = 距区域西边界第几格，y = 距区域南边界第几行），落点由 blueprintLayout 给出；
  * 行/列取整按游戏粘贴公式，180° 镜像时行取 H-1-y、列取 W-2-x。
  * 产出直接喂给 planetGridMesh.buildPlanetPaintGeometry。
+ * 蓝图预览里由 blueprintLayout 在算完落点时调用，结果在 layout.foundationPaint。
  */
 
 import { FOUNDATION_PALETTE } from '../../data/colorPalette.js';
@@ -40,7 +41,7 @@ function wrapLongitude(deg) {
 /**
  * 32 个色号的 RGB 调色板（下标 = 色号）
  * 0-15 用内置色 FOUNDATION_PALETTE，16-31 用蓝图自带的 customReformColors，缺失时退回中性灰。
- * @param {object|null} reform blueprint 的 reformData（layout.reformData）
+ * @param {object|null} reform 蓝图自带的地基数据
  */
 export function foundationPalette(reform) {
   const custom = Array.isArray(reform?.customReformColors) ? reform.customReformColors : [];
@@ -77,30 +78,25 @@ function colorSlotOf(color) {
 /**
  * 铺地数据 → 行星网格上色（带装饰 / 无装饰各一套；一格只归一套，重叠时后写的算）
  *
- * @param {object} layout blueprintLayout 的结果（areas + placement + reformData）
+ * @param {{areas: Array<object>, placement: object|null, reformData: object|null}} source
  * @param {object} grid createPlanetGrid() 的结果
- * @returns {{palette:Array, index:Uint8Array, plainIndex:Uint8Array, paintedCount:number,
- *   plainCount:number, skippedCount:number, colorsUsed:number[], plainColorsUsed:number[]}|null}
+ * @returns {{palette:Array, index:Uint8Array, plainIndex:Uint8Array,
+ *   paintedCount:number, plainCount:number}|null}
  *   index = 带装饰的每格色号、plainIndex = 无装饰的每格色号（255 = 不铺）；两张都空时返回 null
  */
-export function buildFoundationPaint(layout, grid) {
-  const reform = layout?.reformData ?? null;
+export function buildFoundationPaint({ areas, placement, reformData: reform } = {}, grid) {
   const rects = reform?.rects;
-  const areas = layout?.areas;
   if (!grid || !Array.isArray(rects) || rects.length === 0) return null;
   if (!Array.isArray(areas) || areas.length === 0) return null;
 
   const palette = foundationPalette(reform);
   const index = new Uint8Array(grid.total).fill(FOUNDATION_NO_COLOR);
   const plainIndex = new Uint8Array(grid.total).fill(FOUNDATION_NO_COLOR);
-  const rotated = !!layout.placement?.rotated;
+  const rotated = !!placement?.rotated;
   const latHalf = grid.latHalf;
   const rowCount = grid.latitudeCount;
-  const used = new Set();
-  const plainUsed = new Set();
   let paintedCount = 0;
   let plainCount = 0;
-  let skippedCount = 0;
 
   for (const rect of rects) {
     const width = Math.trunc(Number(rect?.w) || 0);
@@ -114,10 +110,7 @@ export function buildFoundationPaint(layout, grid) {
     const other = plain ? index : plainIndex;
 
     const area = areas[Math.trunc(Number(rect?.areaIndex) || 0)];
-    if (!area) {
-      skippedCount += width * height;
-      continue;
-    }
+    if (!area) continue;
 
     const southRow = Number(area.rowLo) || 0;
     const areaHeight = Math.max(1, Math.trunc(Number(area.height) || 1));
@@ -137,10 +130,7 @@ export function buildFoundationPaint(layout, grid) {
       // 格中心行坐标 → 网格行号（游戏同款取整）
       const centerRow = southRow + rowOffset + (rotated ? 0.5 : -0.5) + nudge;
       const row = centerRow >= 0 ? Math.trunc(centerRow) : Math.trunc(latHalf - centerRow);
-      if (row < 0 || row >= rowCount) {
-        skippedCount += width;
-        continue;
-      }
+      if (row < 0 || row >= rowCount) continue;
 
       const info = grid.rows[row];
       const half = Math.trunc(info.cells / 2);
@@ -156,32 +146,15 @@ export function buildFoundationPaint(layout, grid) {
         // 绕回该行范围，再换成镜像格号（东半圈 0…half-1，西半圈 half…cells-1）
         const wrapped = (((k + half) % info.cells) + info.cells) % info.cells - half;
         const x = wrapped >= 0 ? wrapped : half - wrapped - 1;
-        if (x < 0 || x >= info.cells) {
-          skippedCount += 1;
-          continue;
-        }
+        if (x < 0 || x >= info.cells) continue;
         target[info.base + x] = slot;
         other[info.base + x] = FOUNDATION_NO_COLOR;     // 同一格只归一类
-        if (plain) {
-          plainCount += 1;
-          plainUsed.add(slot);
-        } else {
-          paintedCount += 1;
-          used.add(slot);
-        }
+        if (plain) plainCount += 1;
+        else paintedCount += 1;
       }
     }
   }
 
   if (paintedCount === 0 && plainCount === 0) return null;
-  return {
-    palette,
-    index,
-    plainIndex,
-    paintedCount,
-    plainCount,
-    skippedCount,
-    colorsUsed: [...used].sort((a, b) => a - b),
-    plainColorsUsed: [...plainUsed].sort((a, b) => a - b),
-  };
+  return { palette, index, plainIndex, paintedCount, plainCount };
 }

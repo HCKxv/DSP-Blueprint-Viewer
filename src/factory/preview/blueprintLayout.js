@@ -1,21 +1,24 @@
 /**
- * blueprintLayout.js — 把工厂蓝图摊到行星网格上（复刻 BuildTool_BlueprintPaste + BlueprintUtils）
+ * blueprintLayout.js — 把工厂蓝图摊到行星网格上
  *
  *   - 纬度每 5 行一档，档之间格数变化；区域不跨档，格宽一律取本区域起始纬度那一档
  *   - 多区域用 parentIndex 串成链: 子起点 = 父起点 + tropicAnchor × 父格宽 − anchorLocalOffsetX × 本格宽，
  *     行偏移取 anchorLocalOffsetY
  *   - 落点由光标决定；预览没有光标 → 单区域竖直居中放赤道，多区域找各区域 areaSegments 对得上的位置
  *     （尽量靠赤道），主区域水平居中到 0° 经线
+ *   - 蓝图自带的地基也在这里摊成每格色号（foundationPaint），随落点一起返回
  *
  * 口径: 格宽用蓝图那套（档 = (|idx|−1)/5），与地基网格的行口径（档 = floor(行号/5)）在回归线上差一行
  * —— 游戏自身的差异，这里跟着蓝图走。
  */
 
 import {
+  createPlanetGrid,
   DEFAULT_PLANET_RADIUS,
   determineLongitudeSegmentCount,
   planetGridSegment,
 } from '../../grid/planetGrid.js';
+import { buildFoundationPaint } from './foundationLayout.js';
 
 const TWO_PI = Math.PI * 2;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -274,17 +277,18 @@ function preferLayout(candidate, current, target = null) {
  *   单独给是为了「北 0°」和「南 0°」能区分开 —— 纬度 0 时正负号表达不了半球。
  *   单区域蓝图只用纬度（区域中心摆在目标纬线上）。
  * @param {number} [options.radius] 行星半径（默认 200，游戏里可铺地基的行星都是这个）
- * @returns {{areas: Array<object>, buildings: Array<object|null>, placement: object|null,
- *   focus: object, reformData: object|null}}
+ * @returns {{areas: Array<object>, buildings: Array<object|null>,
+ *   focus: object, foundationPaint: object|null}}
  *
  * 多区域蓝图会算两遍 —— 原样和旋转 180° —— 再按同一套偏好挑一份（游戏里也是自动在 0°/180° 之间切）。
  *
- * buildings 是**稀疏数组**: 下标就是建筑序号（building.index），落不了位的留 null，
- * reformData 是蓝图自带的地基数据（原样带出来，地基预览直接用它，不用再回读蓝图）。
+ * buildings 是**稀疏数组**: 下标就是建筑序号（building.index），落不了位的留 null。
+ * foundationPaint 是按落点摊好的每格色号（没铺地时是 null）。
  */
 export function layoutBlueprint(blueprint, options = {}) {
+  const radius = options?.radius ?? DEFAULT_PLANET_RADIUS;
   const targetLatDeg = Number.isFinite(options?.targetLatDeg) ? options.targetLatDeg : null;
-  const segment = planetGridSegment(options?.radius ?? DEFAULT_PLANET_RADIUS);
+  const segment = planetGridSegment(radius);
   const reformData = blueprint?.reformData ?? null;
   const target = targetLatDeg === null ? null : {
     row: targetLatDeg / (latitudeRadPerGrid(segment) * RAD_TO_DEG),
@@ -298,9 +302,8 @@ export function layoutBlueprint(blueprint, options = {}) {
     return {
       areas: [],
       buildings: [],
-      placement: null,
       focus: computeFocus([], [], 0, latitudeRadPerGrid(segment) * RAD_TO_DEG),
-      reformData,
+      foundationPaint: null,
     };
   }
   const rotated = areas.length < 2 ? null : solvePlacement(blueprint, { ...options, yaw180: true });
@@ -308,7 +311,15 @@ export function layoutBlueprint(blueprint, options = {}) {
   const chosen = useRotated ? rotated : original;
   if (chosen.placement) chosen.placement.rotated = useRotated;
   const { buildings, focus } = emitBuildings(blueprint, chosen);
-  return { areas: chosen.areas, buildings, placement: chosen.placement, focus, reformData };
+  return {
+    areas: chosen.areas,
+    buildings,
+    focus,
+    foundationPaint: buildFoundationPaint(
+      { areas: chosen.areas, placement: chosen.placement, reformData },
+      createPlanetGrid(radius),
+    ),
+  };
 }
 
 /**
@@ -421,8 +432,7 @@ function solvePlacement(blueprint, options = {}) {
     for (let i = 0; i < anchorLngs.length; i += 1) anchorLngs[i] += alignOffset;
   }
 
-  const outAreas = areas.map((area, i) => ({
-    index: i,
+  const outAreas = areas.map((_, i) => ({
     startLatDeg: boxRows[i] * latPerGridDeg,
     startLngDeg: (anchorLngs[i] - boxShiftLng[i]) * RAD_TO_DEG,
     /** 区域锚点 = 建筑参考点（游戏 RefreshBuildPreview 的 reference3）: yaw 0 是盒起点，yaw 180 在盒另一端 */
@@ -431,7 +441,6 @@ function solvePlacement(blueprint, options = {}) {
     width: sizes[i].width,
     height: sizes[i].height,
     segmentCount: segmentCountAtBoundary(boxRows[i], segment),
-    recordedSegments: Math.trunc(area?.areaSegments ?? 0),
     rowLo: boxRows[i],
     rowHi: boxRows[i] + sizes[i].height - 1,
   }));
@@ -558,8 +567,6 @@ function computeFocus(buildings, areas, primaryAreaIdx, latPerGridDeg) {
   return {
     latDeg: Number.isFinite(latLo) ? Math.min(90, Math.max(-90, (latLo + latHi) / 2)) : (primary?.startLatDeg ?? 0),
     lngDeg: usePrimaryLng ? (primary?.startLngDeg ?? 0) : (lngLo + lngHi) / 2,
-    // 下限 2°: 太小的蓝图不至于把相机怼到地面上
-    radiusDeg: Math.max(latRadiusDeg, lngRadiusDeg, 2),
     // 分开给: 斜着看时纬向会被压缩，取景要按投影后的有效半径算
     latRadiusDeg,
     lngRadiusDeg,

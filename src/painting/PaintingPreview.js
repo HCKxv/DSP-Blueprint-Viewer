@@ -14,7 +14,6 @@ import {
   createPlanetGridFlatMap,
   drawPlanetGridFlatMap,
   drawPlanetPaintFlatMap,
-  PLANET_FINE_GRID_MAX_DISTANCE,
   PLANET_FLAT_MAP_WIDTH,
 } from '../grid/planetGridMesh.js';
 
@@ -57,6 +56,9 @@ const FLAT_MAP_GRID_MAJOR_COLOR = 'rgba(255, 255, 255, 0.9)';
 
 /** 默认视角: 正视本初子午线（赤道）时的相机距离 */
 const DEFAULT_VIEW_DISTANCE = 3.6;
+
+/** 行星地基细网格的最大相机距离 */
+const PAINTING_FINE_GRID_MAX_DISTANCE = 3.0;
 
 /**
  * 默认视角的相机位置: 正视「中心经线、赤道」
@@ -241,7 +243,7 @@ class PaintingPreview {
   /** 细网格跟着相机距离显示: 行星网格的 0.36° 格子离远了看不清 */
   _updateGridVisibility() {
     const fine = this._gridKind !== 'planet'
-      || this._camera.position.length() <= PLANET_FINE_GRID_MAX_DISTANCE;
+      || this._camera.position.length() <= PAINTING_FINE_GRID_MAX_DISTANCE;
     this._gridLines.visible = this._gridVisible && fine;
     this._gridLinesMajor.visible = this._gridVisible;
   }

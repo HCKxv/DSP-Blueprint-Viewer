@@ -122,7 +122,7 @@ function capacityTiers(validCount, headCaps, headCount) {
   }
 }
 
-/** 解压本地银河文件，输出星点 shader 用的缓冲。 */
+/** 解压银河数据，输出星点 shader 用的缓冲 */
 export function parseGalaxyFile(compressed) {
   const bytes = gunzipSync(compressed)
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)

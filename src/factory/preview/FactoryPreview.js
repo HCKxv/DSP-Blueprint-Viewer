@@ -24,7 +24,6 @@ import { createPlanetGrid, DEFAULT_PLANET_RADIUS } from '../../grid/planetGrid.j
 import {
   buildPlanetGridLines,
   buildPlanetPaintGeometry,
-  PLANET_FINE_GRID_MAX_DISTANCE,
 } from '../../grid/planetGridMesh.js';
 import {
   ALTITUDE_STEP_SCENE, CELL_SCENE, DEG, GAME_UNIT_SCENE, PLANET_RADIUS, flipZ, northDirection,
@@ -34,7 +33,6 @@ import { CameraRig, CAMERA_FOV_DEG } from './cameraRig.js';
 import { isAssembler, isBelt, isInserter, isLab } from '../../data/itemsData.js';
 import { recipeData } from '../../data/recipesData.js';
 import { layoutBlueprint } from './blueprintLayout.js';
-import { buildFoundationPaint } from './foundationLayout.js';
 import { createStarfield, disposeStarfield, STARFIELD_BG_COLOR } from '../../scene/starfield.js';
 import {
   buildingModel, BUILDING_MODELS,
@@ -226,6 +224,7 @@ const BELT_MAIN_INPUT_MIN_ANGLE = 120;
 
 /** 行星地基网格模型（只读，用来取行列 / 格数信息） */
 const PLANET_GRID = createPlanetGrid(DEFAULT_PLANET_RADIUS);
+const FACTORY_FINE_GRID_MAX_DISTANCE = 3.8;
 
 /** 分拣器组件表（见 buildingModels.js 的 INSERTER_PARTS）换算成场景单位: 表里是游戏世界单位，这里一次折好 */
 function inserterEndInScene(end) {
@@ -715,9 +714,6 @@ class FactoryPreview {
     this._layerGroups = {
       foundation: null, buildings: null, belts: null, inserters: null, icons: null,
     };
-    /** 地基层缓存: reformData 引用 + 落点签名不变就不重建（大地基一次 100ms+） */
-    this._foundationSource = null;
-    this._foundationPlacement = '';
     /** 建筑全表（下标 = 建筑序号，空位 null；setBlueprint 时摆一次，见 _buildBlueprintObjects） */
     this._allBuildings = [];
     /** 选中的建筑: 只留编号，建筑记录一概不留 */
@@ -851,7 +847,7 @@ class FactoryPreview {
 
   // ─── 蓝图建筑 ───────────────────────────────────────────────
   /**
-   * 摆出蓝图里的建筑（落点见 factory/preview/blueprintLayout.js），依次构建四个图层。
+   * 摆出蓝图里的建筑与铺地（落点见 factory/preview/blueprintLayout.js），依次构建各图层。
    * 每次摆都清空选中: 编号是蓝图内部序号，不能留给下一份蓝图。
    *
    * @param {object|null} blueprint factoryParser 的解析结果；null = 清空
@@ -862,7 +858,6 @@ class FactoryPreview {
     if (resetView) this._homeView = { ...DEFAULT_HOME_VIEW };   // 归位目标: 没蓝图就是赤道 0° 经线（见 DEFAULT_HOME_VIEW）
     this._blueprint = blueprint ?? null;
     if (!this._scene || !blueprint) {
-      this._clearFoundation();                   // 蓝图没了，铺地也清掉
       this._selectBuilding(null);                // 选中也就没了（会通知回调）
       this._applyLayers();
       if (resetView) this._applyHomeView();
@@ -874,8 +869,6 @@ class FactoryPreview {
       targetNorth: this._targetNorth ?? undefined,
     });
     this._buildBlueprintObjects(layout);
-
-    this._addMarkers(layout);
 
     // 归位目标按新蓝图重算（「复位视角」据此回蓝图中心），只是不一定要马上把镜头挪过去
     if (layout.focus) {
@@ -897,7 +890,7 @@ class FactoryPreview {
   }
 
   /**
-   * 按落点把蓝图摆进场景: 建筑 / 传送带（含连接板条）/ 分拣器 / 图标 / 地基，各一个 Group。
+   * 按落点把蓝图摆进场景: 建筑 / 传送带（含连接板条）/ 分拣器 / 图标 / 地基，各一个 Group；最后标出区域锚点。
    *
    * @param {object} layout layoutBlueprint 的结果
    */
@@ -920,7 +913,8 @@ class FactoryPreview {
     this._addBeltLines(split.belts);            // 连接线
     this._addInserters(split.inserters);
     this._addIcons();                           // 图标层: 贴图是异步加载的，摆 sprite 之后就返回
-    this._addFoundation(layout);                // 地基层（铺地）
+    this._addFoundation(layout.foundationPaint); // 地基层
+    this._addMarkers(layout.areas);             // 区域锚点
   }
 
   /**
@@ -1759,7 +1753,7 @@ class FactoryPreview {
   }
 
   /** 标出各区域的锚点 */
-  _addMarkers(layout) {
+  _addMarkers(areas) {
     const MARKER_COLOR = 0xffb454;
     /** 标记线长度（场景单位；半径 1 的球面上一个赤道格 ≈ 0.00628） */
     const MARKER_LENGTH = 0.012;
@@ -1779,7 +1773,7 @@ class FactoryPreview {
       group.add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: MARKER_COLOR })));
     };
 
-    for (const area of layout.areas) {
+    for (const area of areas) {
       addLine(area.anchorLatDeg, area.anchorLngDeg);
     }
 
@@ -1788,45 +1782,14 @@ class FactoryPreview {
   }
 
   // ─── 地基（蓝图自带的铺地）──────────────────────────────────
-  /** 落点签名: 区域行 / 经度 / 宽高 / 分段数 + 是否转了 180°，用来判断几何能不能复用 */
-  _foundationPlacementKey(layout) {
-    const areas = layout?.areas;
-    if (!Array.isArray(areas) || !areas.length) return '';
-    let key = layout.placement?.rotated ? 'R' : 'N';
-    for (const area of areas) {
-      key += `|${area.rowLo}:${Number(area.startLngDeg).toFixed(4)}:${area.width}:${area.height}:${area.segmentCount}`;
-    }
-    return key;
-  }
-
   /**
    * 摆出地基层: 带装饰（1-6）按色号上色，无装饰（7）画深色斜条纹；两套色号各建一份几何
-   * （一格只归一类）。落点与数据都没变时复用上一份几何。
+   * （一格只归一类）。
    *
-   * @param {object} layout layoutBlueprint 的结果（地基数据跟着它一起带出来）
+   * @param {object|null} paint 每格色号（见 foundationLayout.buildFoundationPaint）
    */
-  _addFoundation(layout) {
-    const source = layout?.reformData ?? null;
-    // 落点签名 + 调色板 / 矩形数
-    const placement = [
-      this._foundationPlacementKey(layout),
-      `#${Number(source?.customReformColorMask ?? 0) >>> 0}`,
-      `#${source?.rects?.length ?? 0}`,
-    ].join('');
-
-    if (this._foundationSource === source && this._foundationPlacement === placement) {
-      const existing = this._layerGroups.foundation;
-      if (existing) existing.visible = this._layerVisible('foundation');
-      return;
-    }
-
-    this._clearFoundation();
-    this._foundationSource = source;
-    this._foundationPlacement = placement;
-    if (!source || !this._scene) return;
-
-    const paint = buildFoundationPaint(layout, PLANET_GRID);
-    if (!paint) return;
+  _addFoundation(paint) {
+    if (!paint || !this._scene) return;
 
     const group = this._layerGroup('foundation');
     if (paint.paintedCount > 0) {
@@ -1877,8 +1840,6 @@ class FactoryPreview {
 
   /** 清掉地基层（几何与材质逐个释放） */
   _clearFoundation() {
-    this._foundationSource = null;
-    this._foundationPlacement = '';
     const group = this._layerGroups.foundation;
     if (!group) return;
     this._scene?.remove(group);
@@ -1892,9 +1853,9 @@ class FactoryPreview {
 
   /**
    * 清掉上一份蓝图的各层、选中高亮与标记。
-   * 不含地基层（见 _clearFoundation）: 只改建筑时要留着复用，换蓝图 / 清空由 setBlueprint 处理。
    */
   _clearBlueprintObjects() {
+    this._clearFoundation();
     this._clearBuildings();
     this._clearConnectors();
     this._clearInserters();
@@ -1975,7 +1936,7 @@ class FactoryPreview {
 
   /**
    * 取某一层的 Group，没有就建一个挂进场景
-   * @param {'buildings'|'belts'|'inserters'|'icons'} name
+   * @param {'foundation'|'buildings'|'belts'|'inserters'|'icons'} name
    */
   _layerGroup(name) {
     let group = this._layerGroups[name];
@@ -2029,7 +1990,7 @@ class FactoryPreview {
   /** 细网格跟着相机距离显示 */
   _updateGridVisibility() {
     if (!this._gridLines) return;
-    const close = this._camera.position.length() <= PLANET_FINE_GRID_MAX_DISTANCE;
+    const close = this._camera.position.length() <= FACTORY_FINE_GRID_MAX_DISTANCE;
     this._gridLines.visible = this._gridVisible && close;
     this._gridLinesMajor.visible = this._gridVisible;
     this._gridLinesTropic.visible = this._gridVisible;
@@ -2637,7 +2598,6 @@ class FactoryPreview {
     this._gridLinesMajor = null;
     this._gridLinesTropic = null;
     this._clearBlueprintObjects();
-    this._clearFoundation();
     for (const texture of Object.values(this._hologramMaps)) texture.dispose();
     this._hologramMaps = {};
     this._planet?.geometry.dispose();
