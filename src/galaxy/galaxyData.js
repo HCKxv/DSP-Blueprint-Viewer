@@ -1,10 +1,16 @@
 import { gunzipSync } from 'fflate'
 import { generateGameCompatiblePosition } from './gameGalaxyPosition.js'
+import { SHOW_MODE_ALL, SHOW_MODE_COMBAT, SHOW_MODE_PEACE } from './galaxyModes.js'
 
 const RECORD_BYTES = 20
 const MAX_RECORDS = 5_000_000
-// 计算容量档位阈值时保留的头部记录数。
-const CAPACITY_SAMPLE = 4096
+// 档位最多用到容量榜第 1501 名。
+const TIER_SAMPLE = 1501
+const DEFAULT_TOP_CAPS = { top10Cap: 6e10, top100Cap: 2e10, top1000Cap: 6e9 }
+
+const CLASS_INVALID = 0
+const CLASS_PEACE = 1
+const CLASS_COMBAT = 2
 
 function readTopTen(reader) {
   reader.skip(4)
@@ -90,7 +96,6 @@ function readHeader(reader) {
 function readRecord(reader) {
   const seed = reader.readInt64()
   const capacity = reader.readFloat32()
-  // 星区人数：银河系视图用它参与星点档位计算。
   const players = reader.readInt32()
   reader.readInt32()
   return { seed, capacity, players }
@@ -102,27 +107,51 @@ function isValidRecord(record) {
     && record.players > 0
 }
 
-/** 记录按容量降序，档位阈值取该档最后一个与下一档第一个的中点。 */
-function capacityTiers(validCount, headCaps, headCount) {
-  const capOf = (order) => {
-    if (order < 1 || order > headCount) return 0
-    return headCaps[order - 1]
-  }
-  const midpoint = (order) => {
-    const high = capOf(order)
-    const low = capOf(order - 1) || high
-    return high > 0 ? (high + low) / 2 : capOf(headCount) || 1
-  }
-  const base = Math.min(validCount, 10000)
-  if (base < 2) return { top10Cap: 1, top100Cap: 1, top1000Cap: 1 }
+/** 种子低 3 位落在 100~199 即战斗星区。 */
+function isCombatSeed(seed) {
+  const tail = Number(seed % 1000n)
+  return tail >= 100 && tail <= 199
+}
+
+/** 战斗星区的难度档位 0~99，其余为 0。 */
+function combatDifficulty(seed) {
+  const tail = Number(seed % 1000n)
+  return tail >= 100 && tail <= 199 ? tail - 100 : 0
+}
+
+function classifySeed(seed) {
+  return isCombatSeed(seed) ? CLASS_COMBAT : CLASS_PEACE
+}
+
+/** 档位阈值取容量榜该名次与下一名的中点。 */
+function capacityTiers(count, sample) {
+  const cCursor = count + 1
+  const base = Math.min(cCursor, 10000)
+  const top10Num = Math.ceil(base * 0.002) + 1
+  const top100Num = Math.ceil(base * 0.02) + 1
+  const top1000Num = Math.ceil(base * 0.15) + 1
+  // 名次从 1 开始，caps[order - 1] 即第 order 名。
+  const capAt = (order) => sample.caps[order - 1]
+  const midpoint = (order) => (capAt(order) + capAt(order - 1)) / 2
   return {
-    top10Cap: midpoint(Math.ceil(base * 0.002) + 1),
-    top100Cap: midpoint(Math.ceil(base * 0.02) + 1),
-    top1000Cap: midpoint(Math.ceil(base * 0.15) + 1),
+    top10Cap: cCursor > top10Num ? midpoint(top10Num) : DEFAULT_TOP_CAPS.top10Cap,
+    top100Cap: cCursor > top100Num ? midpoint(top100Num) : DEFAULT_TOP_CAPS.top100Cap,
+    top1000Cap: cCursor > top1000Num ? midpoint(top1000Num) : DEFAULT_TOP_CAPS.top1000Cap,
   }
 }
 
-/** 解压银河数据，输出星点 shader 用的缓冲 */
+function createHeadSample() {
+  return { caps: new Float64Array(TIER_SAMPLE), count: 0 }
+}
+
+function pushHead(sample, capacity) {
+  if (sample.count < TIER_SAMPLE) sample.caps[sample.count++] = capacity
+}
+
+/**
+ * 解压并解析银河数据。星区按容器分组（和平在前、战斗在后），
+ * 三套模式共用这批缓冲：全部 = [0, count)、和平 = [0, peaceCount)、战斗 = [peaceCount, count)。
+ */
 export function parseGalaxyFile(compressed) {
   const bytes = gunzipSync(compressed)
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
@@ -130,45 +159,59 @@ export function parseGalaxyFile(compressed) {
   const recordCount = readHeader(reader)
   const dataOffset = reader.offset
 
-  const headCaps = new Float64Array(CAPACITY_SAMPLE)
-  let headCount = 0
+  const classes = new Uint8Array(recordCount)
+  const allHead = createHeadSample()
+  const peaceHead = createHeadSample()
+  const combatHead = createHeadSample()
   let validCount = 0
+  let peaceCount = 0
 
   for (let i = 0; i < recordCount; i += 1) {
     const record = readRecord(reader)
     if (!isValidRecord(record)) continue
-    if (headCount < CAPACITY_SAMPLE) headCaps[headCount++] = record.capacity
+    const cls = classifySeed(record.seed)
+    classes[i] = cls
     validCount += 1
+    pushHead(allHead, record.capacity)
+    if (cls === CLASS_COMBAT) {
+      pushHead(combatHead, record.capacity)
+    } else {
+      pushHead(peaceHead, record.capacity)
+      peaceCount += 1
+    }
   }
 
   if (validCount === 0) throw new Error('银河系数据中没有有效的星区记录')
 
-  const { top10Cap, top100Cap, top1000Cap } = capacityTiers(validCount, headCaps, headCount)
-
+  const combatCount = validCount - peaceCount
   const positions = new Float32Array(validCount * 3)
   const capacities = new Float32Array(validCount)
   const players = new Float32Array(validCount)
   const phases = new Float32Array(validCount)
+  const modeDiff = new Float32Array(validCount)
 
   const secondReader = createReader(buffer)
   secondReader.skip(dataOffset)
-  let outputIndex = 0
+  let peaceCursor = 0
+  let combatCursor = peaceCount
 
   for (let i = 0; i < recordCount; i += 1) {
     const record = readRecord(secondReader)
-    if (!isValidRecord(record)) continue
+    const cls = classes[i]
+    if (cls === CLASS_INVALID) continue
 
+    const isCombat = cls === CLASS_COMBAT
+    const index = isCombat ? combatCursor++ : peaceCursor++
     const [x, y, z] = generateGameCompatiblePosition(record.seed)
-    const index = outputIndex * 3
-    positions[index] = x
-    positions[index + 1] = y
+    const offset = index * 3
+    positions[offset] = x
+    positions[offset + 1] = y
     // Unity 的左手坐标系转 Three.js 时反转 Z 轴。
-    positions[index + 2] = -z
-    capacities[outputIndex] = record.capacity
-    players[outputIndex] = record.players
-    // 逐星区淡入相位
-    phases[outputIndex] = (outputIndex * 0.001) % 1
-    outputIndex += 1
+    positions[offset + 2] = -z
+    capacities[index] = record.capacity
+    players[index] = record.players
+    phases[index] = (index * 0.001) % 1
+    modeDiff[index] = isCombat ? combatDifficulty(record.seed) : 0
   }
 
   return {
@@ -176,9 +219,12 @@ export function parseGalaxyFile(compressed) {
     capacities,
     players,
     phases,
+    modeDiff,
     count: validCount,
-    top10Cap,
-    top100Cap,
-    top1000Cap,
+    modes: [
+      { mode: SHOW_MODE_ALL, start: 0, count: validCount, ...capacityTiers(validCount, allHead) },
+      { mode: SHOW_MODE_PEACE, start: 0, count: peaceCount, ...capacityTiers(peaceCount, peaceHead) },
+      { mode: SHOW_MODE_COMBAT, start: peaceCount, count: combatCount, ...capacityTiers(combatCount, combatHead) },
+    ],
   }
 }

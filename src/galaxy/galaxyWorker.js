@@ -8,6 +8,7 @@ self.onmessage = (event) => {
       result.capacities.buffer,
       result.players.buffer,
       result.phases.buffer,
+      result.modeDiff.buffer,
     ])
   } catch (error) {
     self.postMessage({

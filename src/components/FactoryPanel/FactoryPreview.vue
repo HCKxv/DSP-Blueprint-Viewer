@@ -3,17 +3,14 @@
  * 工厂蓝图预览: 3D 场景由 factory/preview/FactoryPreview.js 负责，
  * 这里只管挂载 / 卸载画布与界面开关。
  */
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { FactoryPreview } from '../../factory/preview/FactoryPreview.js'
-import { attachPreview } from '../../stores/factory'
+import { attachPreview, FACTORY_TIPS, factorySettings, setTargetLatitude } from '../../stores/factory'
 
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 
 /** 3D 场景实例: 挂载时创建，切走工具就销毁 */
 let preview: FactoryPreview | null = null
-
-/** 地基网格线开关 */
-const showGrid = ref(true)
 
 /**
  * 画布底部那一排显示层开关（key 就是 factory/preview/FactoryPreview.js 的层名）
@@ -41,41 +38,20 @@ function toggleLayer(key: LayerKey) {
   preview?.setLayerVisible(key, layerState[key])
 }
 
-/** 目标纬度: 南北下拉 + 0~90 输入框，默认「北 0°」 */
-const targetNorth = ref<'N' | 'S'>('N')
-const targetLatValue = ref(0)
-
-/** 目标纬度（南为负） */
-function currentTarget() {
-  return (targetNorth.value === 'S' ? -1 : 1) * targetLatValue.value
-}
-
-/** 夹到 0~90，非数字当 0 */
-function normalizeLatValue() {
-  const value = Number(targetLatValue.value)
-  targetLatValue.value = Number.isFinite(value) ? Math.min(90, Math.max(0, Math.round(value))) : 0
-}
-
-/** 提交: 回车 / 失焦（@change）都算，夹取后按新目标重摆；打字过程中不动场景 */
-function commitLatValue() {
-  normalizeLatValue()
-  preview?.setTargetLatitude(currentTarget(), targetNorth.value === 'N')
+/**
+ * 画布左下角的目标纬度输入框: 回车 / 失焦才写进 store，打字过程中不动场景。
+ * 夹取后的值再写回输入框。
+ */
+function commitLatValue(event: Event) {
+  const input = event.target as HTMLInputElement
+  setTargetLatitude(Number(input.value))
+  input.value = String(factorySettings.targetLatitude)
 }
 
 /** 操作提示浮窗（? 按钮）: 开关与浮窗元素（点外面 / Esc 关掉要用） */
 const tipsOpen = ref(false)
 const tipsEl = ref<HTMLElement | null>(null)
 const tipsBtnEl = ref<HTMLButtonElement | null>(null)
-
-/** ? 按钮弹出的操作提示: [操作, 按键 / 手势] */
-const TIPS = [
-  { action: '平移', keys: '左键拖动 / WASD / 单指拖动' },
-  { action: '旋转', keys: '中键左右拖动 / QE / 双指旋转' },
-  { action: '俯仰', keys: '中键上下拖动 / RF / 双指上下拖动' },
-  { action: '缩放', keys: '滚轮 / ZX / 双指捏合' },
-  { action: '对准蓝图', keys: 'C / 右上角按钮' },
-  { action: '选中建筑', keys: '左键点击 / 单指长按 / 选中空白=取消选中' },
-]
 
 /** 点浮窗与 ? 按钮以外的地方关掉浮窗 */
 function closeTipsOnOutside(event: PointerEvent) {
@@ -94,10 +70,8 @@ onMounted(() => {
   if (!canvasEl.value) return
   preview = new FactoryPreview()
   preview.init(canvasEl.value)
-  preview.setGridVisible(showGrid.value)
   // 先按界面上的开关设定各层，再摆蓝图（重摆时会照着开关跳过不显示的层）
   for (const key of layerKeys) preview.setLayerVisible(key, layerState[key])
-  preview.setTargetLatitude(currentTarget(), targetNorth.value === 'N')
   attachPreview(preview)
 
   document.addEventListener('pointerdown', closeTipsOnOutside)
@@ -111,12 +85,6 @@ onBeforeUnmount(() => {
   preview?.dispose()
   preview = null
 })
-
-// 网格线开关 → 场景
-watch(showGrid, (visible) => preview?.setGridVisible(visible))
-
-// 目标半球（下拉框）→ 立刻重摆
-watch(targetNorth, () => preview?.setTargetLatitude(currentTarget(), targetNorth.value === 'N'))
 
 /** 复位视角: 有蓝图回到蓝图中心，没有则回到默认视角，见 factory/preview/FactoryPreview.js */
 function onResetView() {
@@ -161,16 +129,16 @@ function onResetView() {
         <div class="factory-preview-tools">
           <div class="factory-preview-fields">
             <label class="factory-preview-check">
-              <input v-model="showGrid" type="checkbox" /> 显示网格
+              <input v-model="factorySettings.showGrid" type="checkbox" /> 显示网格
             </label>
             <label class="factory-preview-check">
               目标纬度
-              <select v-model="targetNorth" class="factory-preview-select">
+              <select v-model="factorySettings.targetNorth" class="factory-preview-select">
                 <option value="N">北</option>
                 <option value="S">南</option>
               </select>
               <input
-                v-model.number="targetLatValue"
+                :value="factorySettings.targetLatitude"
                 class="factory-preview-lat"
                 type="number"
                 min="0"
@@ -199,7 +167,7 @@ function onResetView() {
               <button class="factory-preview-tips-close" type="button" @click="tipsOpen = false">✕</button>
             </div>
             <dl class="factory-preview-tips-list">
-              <template v-for="tip in TIPS" :key="tip.action">
+              <template v-for="tip in FACTORY_TIPS" :key="tip.action">
                 <dt>{{ tip.action }}</dt>
                 <dd>{{ tip.keys }}</dd>
               </template>
@@ -321,6 +289,12 @@ function onResetView() {
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--bg-panel) 60%, transparent);
   pointer-events: auto;
+}
+
+@media (width < 720px) {
+  .factory-preview-tools {
+    display: none;
+  }
 }
 
 .factory-preview-check {

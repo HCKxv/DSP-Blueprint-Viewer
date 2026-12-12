@@ -179,7 +179,7 @@ export function computeFrames(shData, nodeMap, shPole, scale, orbitRadius) {
 /**
  * 涂色网格: 顶点按轨道姿态旋转并缩放到轨道半径（纯数据，材质留主线程建）
  * @returns {Array<{positions: Float32Array, colors: Float32Array}>|null}
- *          colors 为 RGBA: rgb 线性色 + a = 涂色状态
+ *          colors 为 RGBA: rgb 线性色 + a = 涂色状态（0.5 普通 / 1 超亮）
  */
 export async function computePainting(shData, orbit, scale) {
   // 无涂色数据的壳层直接短路

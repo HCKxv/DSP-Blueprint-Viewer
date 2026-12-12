@@ -23,6 +23,46 @@ export interface StatsSettings {
   使用化学燃料: number
 }
 
+/** 预览选项 */
+export interface FactorySettings {
+  /** 显示地基网格线 */
+  showGrid: boolean
+  /** 目标半球: N = 北, S = 南 */
+  targetNorth: 'N' | 'S'
+  /** 目标纬度绝对值（0~90 度），配合 targetNorth 得到带符号的纬度 */
+  targetLatitude: number
+}
+
+/** 预览选项 */
+export const factorySettings = reactive<FactorySettings>({
+  showGrid: true,
+  targetNorth: 'N',
+  targetLatitude: 0,
+})
+
+/** 操作提示 */
+export const FACTORY_TIPS = [
+  { action: '平移', keys: '左键拖动 / WASD / 单指拖动' },
+  { action: '旋转', keys: '中键左右拖动 / QE / 双指旋转' },
+  { action: '俯仰', keys: '中键上下拖动 / RF / 双指上下拖动' },
+  { action: '缩放', keys: '滚轮 / ZX / 双指捏合' },
+  { action: '对准蓝图', keys: 'C / 右上角按钮' },
+  { action: '选中建筑', keys: '左键点击 / 单指长按 / 选中空白=取消选中' },
+]
+
+/** 目标纬度（南为负）: 纬度 0 的南北半球由 targetNorth 区分 */
+export const signedTargetLatitude = computed(
+  () => (factorySettings.targetNorth === 'S' ? -1 : 1) * factorySettings.targetLatitude,
+)
+
+/** 设置页提交纬度: 夹到 0~90、取整，非数字按 0 */
+export function setTargetLatitude(value: number) {
+  const latitude = Number(value)
+  factorySettings.targetLatitude = Number.isFinite(latitude)
+    ? Math.min(90, Math.max(0, Math.round(latitude)))
+    : 0
+}
+
 export const factory = reactive({
   /** 正在解析 */
   parsing: false,
@@ -50,8 +90,8 @@ export const showOpenModal = ref(false)
 /** 批量编辑的规则数组（规则类型表见 factory/batchRules.ts） */
 export const batchRules = ref<BatchRule[]>([])
 
-/** 左侧输入栏的四档: 信息 / 详情 / 统计 / 批量编辑 */
-export type FactoryViewId = 'info' | 'detail' | 'stats' | 'batch'
+/** 左侧输入栏的五档: 信息 / 详情 / 统计 / 批量编辑 / 设置 */
+export type FactoryViewId = 'info' | 'detail' | 'stats' | 'batch' | 'settings'
 
 /** 当前显示的档位 */
 export const factoryView = ref<FactoryViewId>('info')
@@ -68,6 +108,13 @@ watch(() => factory.selectedIndex, (index) => {
 /** 3D 预览实例 */
 let preview: FactoryPreview | null = null
 
+/** 把设置页的预览选项交给场景 */
+function applyPreviewSettings() {
+  if (!preview) return
+  preview.setGridVisible(factorySettings.showGrid)
+  preview.setTargetLatitude(signedTargetLatitude.value, factorySettings.targetNorth === 'N')
+}
+
 /** 挂上 / 摘掉预览实例 */
 export function attachPreview(instance: FactoryPreview | null) {
   preview = instance
@@ -76,8 +123,15 @@ export function attachPreview(instance: FactoryPreview | null) {
     return
   }
   preview.setSelectionListener((index) => { factory.selectedIndex = index })
+  applyPreviewSettings()
   preview.setBlueprint(factory.blueprint);
 }
+
+// 设置页改了网格线 / 目标纬度 → 同步给场景
+watch(
+  () => [factorySettings.showGrid, factorySettings.targetNorth, factorySettings.targetLatitude] as const,
+  applyPreviewSettings,
+)
 
 // 选中编号同步给场景
 watch(() => factory.selectedIndex, (index) => {

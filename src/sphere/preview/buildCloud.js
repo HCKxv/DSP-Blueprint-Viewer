@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import sailSpectrumUrl from '../../assets/dyson/solar-sail-spectrum.png';
 import { _toHexColor, _createOrbitRing, _createOrbitGlow, _normQuat, _convertBP } from './geometry.js';
 
 // 帆/半径单位；10000 半径 -> 10000 帆
@@ -6,6 +7,8 @@ const MAX_DENSITY = 1;
 const MAX_SAILS_PER_ORBIT = 100000;
 // 六边形帆的世界直径（蓝图单位）
 const SAIL_WORLD_SIZE = 32;
+// 颜色增益（光谱色偏淡）
+const SAIL_GAIN = 1.5;
 
 const HEX_CORNERS = [
   [1, 0],
@@ -17,6 +20,143 @@ const HEX_CORNERS = [
 ];
 
 export const INDICES_PER_SAIL = HEX_CORNERS.length * 3;
+
+// 光谱贴图：详细模型在着色器里采样，简化模型用 CPU 采样
+const spectrumPixels = { data: null, w: 0, h: 0 };
+const sailTints = new Set();
+const sailSpectrum = { texture: null, loading: false };
+const sailMaterials = new Set();
+const dummyWhite = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+dummyWhite.needsUpdate = true;
+
+function ensureSailSpectrum() {
+  if (sailSpectrum.texture || sailSpectrum.loading) return;
+  sailSpectrum.loading = true;
+  new THREE.TextureLoader().load(sailSpectrumUrl, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    sailSpectrum.texture = tex;
+    for (const mat of sailMaterials) {
+      mat.uniforms.uSpectrum.value = tex;
+      mat.uniforms.uHasSpectrum.value = 1;
+    }
+    buildSpectrumPixels(tex.image);
+  });
+}
+
+function buildSpectrumPixels(image) {
+  const w = image?.naturalWidth || image?.width || 0;
+  const h = image?.naturalHeight || image?.height || 0;
+  if (!w || !h || typeof document === 'undefined') return;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.drawImage(image, 0, 0);
+  spectrumPixels.data = ctx.getImageData(0, 0, w, h).data;
+  spectrumPixels.w = w;
+  spectrumPixels.h = h;
+  for (const mat of sailTints) applySailTint(mat);
+}
+
+/** 光谱色；贴图未就绪时返回 null */
+function spectrumColor(uv) {
+  const { data, w, h } = spectrumPixels;
+  if (!data) return null;
+  const x = Math.min(w - 1, Math.max(0, Math.round(uv.x * (w - 1))));
+  const y = Math.min(h - 1, Math.max(0, Math.round((1 - uv.y) * (h - 1))));
+  const i = (y * w + x) * 4;
+  return new THREE.Color().setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, THREE.SRGBColorSpace);
+}
+
+function applySailTint(material) {
+  const uv = material.userData.spectrumUV;
+  const tint = uv ? spectrumColor(uv) : null;
+  if (tint) material.color.copy(tint);
+}
+
+function hexToHSV(hex) {
+  const r = ((hex >> 16) & 255) / 255;
+  const g = ((hex >> 8) & 255) / 255;
+  const b = (hex & 255) / 255;
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+    if (h < 0) h += 1;
+  }
+  return { h, s: max > 0 ? d / max : 0 };
+}
+
+/** 光谱坐标 (h, s) */
+function sailColorUV(color, colorHex) {
+  const hsv = Number.isFinite(color?.h)
+    ? { h: color.h, s: Number.isFinite(color?.s) ? color.s : 0.8 }
+    : hexToHSV(colorHex);
+  return new THREE.Vector2(((hsv.h % 1) + 1) % 1, Math.min(1, Math.max(0, hsv.s)));
+}
+
+function makeSailMaterial({ colorHex, colorUV, size, opacity, pole }) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uColorUV: { value: colorUV },
+      uSpectrum: { value: sailSpectrum.texture ?? dummyWhite },
+      uHasSpectrum: { value: sailSpectrum.texture ? 1 : 0 },
+      uSize: { value: size },
+      uOpacity: { value: opacity },
+      uGain: { value: SAIL_GAIN },
+      uOrbitNormal: { value: pole },
+    },
+    vertexShader: `
+      attribute vec2 aCorner;
+      attribute float aBrightness;
+      varying float vBrightness;
+      uniform float uSize;
+      uniform vec3 uOrbitNormal;
+      void main() {
+        vBrightness = aBrightness;
+        vec4 center = modelMatrix * vec4(position, 1.0);
+        vec3 orbitNormal = normalize(mat3(modelMatrix) * uOrbitNormal);
+        vec3 toStar = normalize(-center.xyz);
+        vec3 right = normalize(cross(orbitNormal, toStar));
+        vec3 up = orbitNormal;
+        vec3 world = center.xyz + (right * aCorner.x + up * aCorner.y) * uSize;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform vec2 uColorUV;
+      uniform sampler2D uSpectrum;
+      uniform float uHasSpectrum;
+      uniform float uOpacity;
+      uniform float uGain;
+      varying float vBrightness;
+      void main() {
+        vec3 base = uHasSpectrum > 0.5 ? texture2D(uSpectrum, uColorUV).rgb : uColor;
+        gl_FragColor = vec4(base * uGain * vBrightness, uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  sailMaterials.add(mat);
+  ensureSailSpectrum();
+  return mat;
+}
 
 function makeRandom(seed) {
   let s = seed >>> 0;
@@ -41,7 +181,7 @@ function gaussian3D(rand, sigma) {
   );
 }
 
-function buildSails(orb, radius, colorHex, scale, q, pole, density) {
+function buildSails(orb, radius, colorHex, colorUV, scale, q, pole, density) {
   const count = Math.min(
     MAX_SAILS_PER_ORBIT,
     Math.max(1, Math.round(MAX_DENSITY * orb.radius)),
@@ -87,43 +227,12 @@ function buildSails(orb, radius, colorHex, scale, q, pole, density) {
   geom.setAttribute('aBrightness', new THREE.BufferAttribute(brightness, 1));
   geom.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
 
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color(colorHex) },
-      uSize: { value: SAIL_WORLD_SIZE * 0.5 * scale },
-      uOpacity: { value: 0.45 },
-      uOrbitNormal: { value: pole },
-    },
-    vertexShader: `
-      attribute vec2 aCorner;
-      attribute float aBrightness;
-      varying float vBrightness;
-      uniform float uSize;
-      uniform vec3 uOrbitNormal;
-      void main() {
-        vBrightness = aBrightness;
-        vec4 center = modelMatrix * vec4(position, 1.0);
-        vec3 orbitNormal = normalize(mat3(modelMatrix) * uOrbitNormal);
-        vec3 toStar = normalize(-center.xyz);
-        vec3 right = normalize(cross(orbitNormal, toStar));
-        vec3 up = orbitNormal;
-        vec3 world = center.xyz + (right * aCorner.x + up * aCorner.y) * uSize;
-        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      varying float vBrightness;
-      void main() {
-        gl_FragColor = vec4(uColor * vBrightness, uOpacity);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+  const mat = makeSailMaterial({
+    colorHex,
+    colorUV,
+    size: SAIL_WORLD_SIZE * 0.5 * scale,
+    opacity: 0.45,
+    pole,
   });
 
   const mesh = new THREE.Mesh(geom, mat);
@@ -148,16 +257,24 @@ function buildSails(orb, radius, colorHex, scale, q, pole, density) {
  * @returns {{group: THREE.Group, pole: THREE.Vector3}} 轨道组与旋转轴
  */
 export function buildCloudOrbit(orb, color, scale, detailed = true, density = 1) {
+  ensureSailSpectrum();
   const colorHex = _toHexColor(color, 0xffcba6);
+  const colorUV = sailColorUV(color, colorHex);
   const r = orb.radius * scale;
   const q = _normQuat(orb);
   const pole = _convertBP(new THREE.Vector3(0, 1, 0).applyQuaternion(q)).normalize();
   const group = new THREE.Group();
   if (detailed) {
-    group.add(buildSails(orb, r, colorHex, scale, q, pole, density));
+    group.add(buildSails(orb, r, colorHex, colorUV, scale, q, pole, density));
   } else {
-    group.add(_createOrbitRing(r, orb, colorHex, 0.9));
-    group.add(_createOrbitGlow(r, orb, colorHex, 0.18));
+    const tint = spectrumColor(colorUV);
+    const ring = _createOrbitRing(r, orb, tint ?? colorHex, 0.9);
+    const glow = _createOrbitGlow(r, orb, tint ?? colorHex, 0.18);
+    for (const obj of [ring, glow]) {
+      obj.material.userData.spectrumUV = colorUV;
+      sailTints.add(obj.material);
+    }
+    group.add(ring, glow);
   }
   return { group, pole };
 }

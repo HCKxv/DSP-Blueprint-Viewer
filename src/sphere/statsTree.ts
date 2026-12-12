@@ -53,6 +53,12 @@ interface OrbitLike {
   w: number
 }
 
+interface HSVColorLike {
+  h: number
+  s: number
+  v: number
+}
+
 function countComponents(list: unknown[] | null | undefined): number {
   return list ? list.filter(Boolean).length : 0
 }
@@ -66,6 +72,13 @@ function fmtOrbitLine(orbit: OrbitLike): string {
 // 可见性行
 function fmtVisibilityLine(ed: boolean, gv: boolean): string {
   return '编辑器' + (ed ? '显示' : '不显示') + ' / 游戏内' + (gv ? '显示' : '不显示')
+}
+
+// 云轨道颜色行（HSV 值均为 0-1）
+function fmtHSVLine(color: HSVColorLike): string {
+  return 'H ' + Math.round(color.h * 360)
+    + ' / S ' + Math.round(color.s * 100)
+    + ' / V ' + Math.round(color.v * 100)
 }
 
 // 壳层统计内容（单层壳/多层壳共用）
@@ -156,9 +169,14 @@ export function buildStatsTree(
       children: orbits.map((orb: any): StatNode => {
         const ed = cloud.visibility ? cloud.visibility.editor[orb.id] : true
         const gv = cloud.visibility ? cloud.visibility.inGame[orb.id] : true
+        const color = cloud.colors?.[orb.id]
         return {
           kind: 'stat', label: '云轨道 ' + orb.id,
-          value: [fmtOrbitLine(orb), fmtVisibilityLine(ed, gv)],
+          value: [
+            fmtOrbitLine(orb),
+            ...(color ? [fmtHSVLine(color)] : []),
+            fmtVisibilityLine(ed, gv),
+          ],
           toggle: onLayerVisible
             ? { checked: gv, onChange: (checked: boolean) => onLayerVisible('cloud', orb.id, checked) }
             : undefined,

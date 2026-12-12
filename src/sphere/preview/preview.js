@@ -54,7 +54,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { buildCloudOrbit, INDICES_PER_SAIL } from './buildCloud.js';
 import { buildShellLayer, buildShellSimpleLayer, buildNodeGeometries, cancelLayerWorker } from './buildShell.js';
-import { ensureShellPatternTextures, onShellPatternReady, applyLayerPainting } from './shellPattern.js';
+import { ensureShellPatternTextures, onShellPatternReady, setShellPaintScreenSize, setLayerPaintMask, PAINT_MASK_LAYER } from './shellPattern.js';
 import { getStarColors } from './starColors.js';
 import { createStarfield, disposeStarfield, STARFIELD_BG_COLOR } from '../../scene/starfield.js';
 
@@ -106,6 +106,7 @@ class DysonSpherePreview {
     this._resizeObserver = null;
     this._composer = null;
     this._bloomPass = null;
+    this._paintMasks = [];   // 逐层涂色遮罩 [{ group, rt }]
     this._renderToken = 0;
     this._loadingEl = null;
 
@@ -149,9 +150,12 @@ class DysonSpherePreview {
     this._camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1000);
     this._camera.position.set(0, 1.8, -3.2);
 
-    this._renderer = new THREE.WebGLRenderer({ canvas, alpha: true });
+    this._renderer = new THREE.WebGLRenderer({ canvas, alpha: true, stencil: true });
     this._renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this._renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+
+    // 涂色遮罩: 每层一张屏幕贴图，出图前单独渲一遍
+    this._syncPaintMaskSize();
 
     // 后处理链
     this._applyPipeline();
@@ -243,9 +247,14 @@ class DysonSpherePreview {
     cloudBucket.name = 'cloudBucket';
     staging.add(cloudBucket);
     const stagedShells = [];
+    const stagedPaintMasks = [];   // 逐层涂色遮罩 [{ group, rt }]
     const stagedCloudGroups = [];
     const stagedVis = new Map();
     let failed = false;
+    const disposeStagedPaintMasks = () => {
+      for (const pm of stagedPaintMasks) pm.rt.dispose();
+      stagedPaintMasks.length = 0;
+    };
     try {
 
       const isSingleShell = data.typeId === 1;
@@ -274,10 +283,10 @@ class DysonSpherePreview {
       // ── 云轨道 ──
       if (cloud?.orbits) {
         this._setLoading(true, '正在构建戴森云…');
-        cloud.orbits.forEach((orb, idx) => {
+        cloud.orbits.forEach((orb) => {
           if (!orb) return;
           const gv = cloud.visibility ? cloud.visibility.inGame[orb.id] : true;
-          const color = cloud.colors?.[orb.id] ?? cloud.colors?.[orb.id - 1] ?? cloud.colors?.[idx];
+          const color = cloud.colors?.[orb.id];
           const cloudObj = buildCloudOrbit(
             orb, color, this._currentScale, this._model === 'detailed', this._sailDensity / 16,
           );
@@ -294,7 +303,6 @@ class DysonSpherePreview {
           cloudBucket.add(obj);
         });
         if (token !== this._renderToken) {
-          for (const sg of stagedShells) sg.paintCube?.dispose();
           this._disposeTree(staging);
           return;
         }
@@ -316,14 +324,19 @@ class DysonSpherePreview {
             ? await buildShellSimpleLayer(shData, orbit, this._currentScale, this._sharedBackMaterial)
             : await buildShellLayer(shData, orbit, this._currentScale, this._nodeGeoms, this._sharedBackMaterial, this._starEmissionColor, this._frameBackColor);
           layer.group.visible = gv;
-          // 涂色
-          const paintCube = applyLayerPainting(this._renderer, layer, 1536);
-          stagedShells.push({ group: layer.group, pole: layer.pole, radius: orbit.radius, paintCube });
+          // 本层涂色遮罩（每层一张）
+          const paintGroup = layer.group.getObjectByName('shellPaintingMask');
+          if (paintGroup && layer.cells) {
+            const rt = this._createPaintMaskRT();
+            setLayerPaintMask(layer.cells, rt.texture);
+            stagedPaintMasks.push({ group: paintGroup, rt });
+          }
+          stagedShells.push({ group: layer.group, pole: layer.pole, radius: orbit.radius });
           stagedVis.set('shell_' + orbit.id, layer.group);
           staging.add(layer.group);
 
           if (token !== this._renderToken) {   // 已被新的 render 取代: 丢弃半成品
-            for (const sg of stagedShells) sg.paintCube?.dispose();
+            disposeStagedPaintMasks();
             this._disposeTree(staging);
             return;
           }
@@ -332,14 +345,16 @@ class DysonSpherePreview {
 
       // 全部建好，一次性换上（释放旧场景 → 接管新场景）
       if (token !== this._renderToken) {
-        for (const sg of stagedShells) sg.paintCube?.dispose();
+        disposeStagedPaintMasks();
         this._disposeTree(staging);
         return;
       }
       this._shellGroups = stagedShells;
       this._cloudGroups = stagedCloudGroups;
+      this._paintMasks = stagedPaintMasks;
       this._visObjects = stagedVis;
       this._rootGroup.add(staging);
+      this._syncPaintMaskSize();
 
       this._camera.position.set(0, 1.8, -3.2);
       this._controls.target.set(0, 0, 0);
@@ -348,7 +363,7 @@ class DysonSpherePreview {
     } catch (err) {
       // 构建失败: 丢弃已建的暂存内容，把原因留在提示层上（下次 render 会覆盖）
       failed = true;
-      for (const sg of stagedShells) sg.paintCube?.dispose();
+      disposeStagedPaintMasks();
       this._disposeTree(staging);
       console.error('[preview] 场景构建失败:', err);
       if (token === this._renderToken) {
@@ -488,10 +503,9 @@ class DysonSpherePreview {
 
   /** 清空场景中的所有 3D 对象（壳层、云轨道、节点等） */
   clearScene() {
-    // 释放各壳层的涂色立方体贴图
-    for (const sg of this._shellGroups) {
-      if (sg.paintCube) sg.paintCube.dispose();
-    }
+    // 释放各层涂色遮罩
+    for (const pm of this._paintMasks) pm.rt.dispose();
+    this._paintMasks.length = 0;
     this._shellGroups.length = 0;
     this._cloudGroups.length = 0;
     this._visObjects.clear();
@@ -594,10 +608,67 @@ class DysonSpherePreview {
     this._bloomPass = null;
   }
 
-  /** 出图: 有 composer 时走泛光后处理，否则直接渲染 */
+  /** 出图: 先渲一遍涂色遮罩，再走 composer/直接渲染 */
   _draw() {
+    this._renderPaintMask();
     if (this._composer) this._composer.render();
     else this._renderer.render(this._scene, this._camera);
+  }
+
+  /** 涂色遮罩尺寸对齐到绘制缓冲 */
+  _syncPaintMaskSize() {
+    if (!this._renderer) return;
+    const size = this._renderer.getDrawingBufferSize(new THREE.Vector2());
+    const w = Math.max(1, Math.round(size.x));
+    const h = Math.max(1, Math.round(size.y));
+    for (const pm of this._paintMasks) {
+      if (pm.rt.width !== w || pm.rt.height !== h) pm.rt.setSize(w, h);
+    }
+    setShellPaintScreenSize(w, h);
+  }
+
+  /** 建一张涂色遮罩贴图 */
+  _createPaintMaskRT() {
+    const size = this._renderer.getDrawingBufferSize(new THREE.Vector2());
+    return new THREE.WebGLRenderTarget(Math.max(1, Math.round(size.x)), Math.max(1, Math.round(size.y)), {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: false,
+      stencilBuffer: false,
+      samples: 4,   // 遮罩边缘就是涂色格子边界，需要抗锯齿
+    });
+  }
+
+  /** 逐层渲染涂色遮罩（每层只画自己的涂色网格） */
+  _renderPaintMask() {
+    const masks = this._paintMasks;
+    const renderer = this._renderer;
+    const scene = this._scene;
+    const camera = this._camera;
+    if (!masks.length || !renderer || !scene || !camera) return;
+    const prevTarget = renderer.getRenderTarget();
+    const prevLayers = camera.layers.mask;
+    const prevBackground = scene.background;
+    const prevClearColor = renderer.getClearColor(new THREE.Color());
+    const prevClearAlpha = renderer.getClearAlpha();
+    const prevVisible = masks.map((pm) => pm.group.visible);
+    scene.background = null;
+    renderer.setClearColor(0x000000, 0);
+    camera.layers.set(PAINT_MASK_LAYER);
+    for (const pm of masks) {
+      // 只留本层涂色网格
+      for (const other of masks) other.group.visible = other === pm;
+      renderer.setRenderTarget(pm.rt);
+      renderer.clear(true, false, false);
+      renderer.render(scene, camera);
+    }
+    masks.forEach((pm, i) => { pm.group.visible = prevVisible[i]; });
+    renderer.setRenderTarget(prevTarget);
+    camera.layers.mask = prevLayers;
+    scene.background = prevBackground;
+    renderer.setClearColor(prevClearColor, prevClearAlpha);
   }
 
   resize() {
@@ -607,6 +678,7 @@ class DysonSpherePreview {
       this._renderer.setSize(w, h, false);
       if (this._composer) this._composer.setSize(w, h);
     }
+    this._syncPaintMaskSize();
     this._camera.aspect = w / h;
     this._camera.updateProjectionMatrix();
   }

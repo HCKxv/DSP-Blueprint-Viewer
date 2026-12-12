@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { GalaxyCameraRig } from './GalaxyCameraRig.js'
+import { SHOW_MODE_ALL } from './galaxyModes.js'
 import flareUrl from '../assets/galaxy/flare2.png'
 import gradientUrl from '../assets/galaxy/star-colors.png'
 import nebula1Url from '../assets/galaxy/milky-way-nebula-1.png'
@@ -25,7 +26,6 @@ const MULTIPLIER = 6.0
 const TINT = [0.6586489081382751, 0.25098031759262085, 1.0, 0.09803921729326248]
 const SIZE = 0.12
 const ENTER_TIME = 2.0
-const SHOW_MODE = 0
 const BLOOM_INTENSITY = 0.25
 const BLOOM_RADIUS = 0.5
 const BLOOM_THRESHOLD = 1.4
@@ -147,6 +147,7 @@ attribute vec3 iPos;
 attribute float iCaps;
 attribute float iNum;
 attribute float iPhase;
+attribute float iModeDiff;
 uniform sampler2D uGradTex;
 uniform vec4 uTint;
 uniform float uSize;
@@ -171,16 +172,16 @@ void main() {
   vUv = uv;
   vec4 mvPosition = viewMatrix * vec4(iPos, 1.0);
   float dist = max(-mvPosition.z * 100.0, 0.001);   // game world units
-  float scale = playerScale(iNum);
 
-  // show-mode 2 会重缩放 caps/num，mode 0 保持原值。
+  // 战斗模式：先按星区难度重缩放容量/人数，再参与分档。
   float caps = iCaps;
   float number = iNum;
   if (uShowMode > 1.5 && uShowMode < 2.5) {
-    float ratio0 = log(caps + 1000.0) / log(uTop10Cap) - 0.45;
-    caps = caps * (ratio0 * 0.1 + 1.0) * 0.1;
-    number = number * max(ratio0 * 0.2 + 0.5, 1.0);
+    caps = caps * (iModeDiff * 0.1 + 1.0) * 0.1;
+    number = number * max(iModeDiff * 0.2 + 0.5, 1.0);
   }
+
+  float scale = playerScale(number);
 
   float ratio = log(caps + 1000.0) / log(uTop10Cap);
   float q = ratio - 0.45;
@@ -319,7 +320,12 @@ export class GalaxyRenderer {
 
     this.textures = this.createTextures()
     this.material = this.createMaterial()
-    this.quad = new THREE.PlaneGeometry(1, 1)
+    this.quadIndex = new Uint16Array([0, 2, 1, 2, 3, 1])
+    this.quadPosition = new Float32Array([-0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, 0.5, -0.5, 0])
+    this.quadUv = new Float32Array([0, 1, 1, 1, 0, 0, 1, 0])
+    this.data = null
+    this.mode = SHOW_MODE_ALL
+    this.geometries = new Map()
     this.starMesh = null
     this.enterStart = 0
     this.frame = 0
@@ -377,7 +383,7 @@ export class GalaxyRenderer {
         uSize: { value: SIZE },
         uTotalCount: { value: 1 },
         uEnterTime: { value: 0 },
-        uShowMode: { value: SHOW_MODE },
+        uShowMode: { value: SHOW_MODE_ALL },
         uTop10Cap: { value: 1 },
         uTop100Cap: { value: 1 },
         uTop1000Cap: { value: 1 },
@@ -392,28 +398,70 @@ export class GalaxyRenderer {
     })
   }
 
+  /** 该模式非空时返回容器数据。 */
+  modeInfo(mode) {
+    const info = this.data?.modes?.[mode]
+    return info && info.count > 0 ? info : null
+  }
+
+  setMode(mode) {
+    if (mode === this.mode) return true
+    if (!this.modeInfo(mode)) return false
+    this.mode = mode
+    this.applyMode()
+    this.render()
+    return true
+  }
+
+  applyMode() {
+    const info = this.modeInfo(this.mode)
+    if (!info) return
+    const uniforms = this.material.uniforms
+    uniforms.uShowMode.value = this.mode
+    uniforms.uTotalCount.value = info.count
+    uniforms.uTop10Cap.value = info.top10Cap
+    uniforms.uTop100Cap.value = info.top100Cap
+    uniforms.uTop1000Cap.value = info.top1000Cap
+    if (this.starMesh) this.starMesh.geometry = this.geometryFor(this.mode)
+  }
+
+  /** 按模式切出实例缓冲子视图，三套模式共用主缓冲。 */
+  geometryFor(mode) {
+    let geometry = this.geometries.get(mode)
+    if (!geometry) {
+      geometry = this.buildStarGeometry(mode)
+      this.geometries.set(mode, geometry)
+    }
+    return geometry
+  }
+
+  buildStarGeometry(mode) {
+    const info = this.data.modes[mode]
+    const { start, count } = info
+    const geometry = new THREE.InstancedBufferGeometry()
+    // 四边形角点各持一份，避免 dispose 时释放共享 attribute。
+    geometry.setIndex(new THREE.BufferAttribute(this.quadIndex.slice(), 1))
+    geometry.setAttribute('position', new THREE.BufferAttribute(this.quadPosition.slice(), 3))
+    geometry.setAttribute('uv', new THREE.BufferAttribute(this.quadUv.slice(), 2))
+    const instance = (array, itemSize) => new THREE.InstancedBufferAttribute(
+      array.subarray(start * itemSize, (start + count) * itemSize),
+      itemSize,
+    )
+    geometry.setAttribute('iPos', instance(this.data.positions, 3))
+    geometry.setAttribute('iCaps', instance(this.data.capacities, 1))
+    geometry.setAttribute('iNum', instance(this.data.players, 1))
+    geometry.setAttribute('iPhase', instance(this.data.phases, 1))
+    geometry.setAttribute('iModeDiff', instance(this.data.modeDiff, 1))
+    geometry.instanceCount = count
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6)
+    return geometry
+  }
+
   setData(data) {
     this.clearScene()
-
-    const geometry = new THREE.InstancedBufferGeometry()
-    geometry.index = this.quad.index
-    geometry.setAttribute('position', this.quad.getAttribute('position'))
-    geometry.setAttribute('uv', this.quad.getAttribute('uv'))
-    geometry.setAttribute('iPos', new THREE.InstancedBufferAttribute(data.positions, 3))
-    geometry.setAttribute('iCaps', new THREE.InstancedBufferAttribute(data.capacities, 1))
-    geometry.setAttribute('iNum', new THREE.InstancedBufferAttribute(data.players, 1))
-    geometry.setAttribute('iPhase', new THREE.InstancedBufferAttribute(data.phases, 1))
-    geometry.instanceCount = data.count
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6)
-
-    this.starMesh = new THREE.Mesh(geometry, this.material)
-    this.starMesh.frustumCulled = false
-    this.scene.add(this.starMesh)
-
-    this.material.uniforms.uTotalCount.value = data.count
-    this.material.uniforms.uTop10Cap.value = data.top10Cap
-    this.material.uniforms.uTop100Cap.value = data.top100Cap
-    this.material.uniforms.uTop1000Cap.value = data.top1000Cap
+    this.data = data
+    // 空的模式容器退回“全部”。
+    if (!this.modeInfo(this.mode)) this.mode = SHOW_MODE_ALL
 
     this.radius = Math.max(measureRadius(data.positions), 1)
     this.createBackdrop()
@@ -427,6 +475,11 @@ export class GalaxyRenderer {
     this.rig.setDistance(this.radius * 1.5)
     this.camera.far = this.radius * 60
     this.camera.updateProjectionMatrix()
+
+    this.starMesh = new THREE.Mesh(this.geometryFor(this.mode), this.material)
+    this.starMesh.frustumCulled = false
+    this.scene.add(this.starMesh)
+    this.applyMode()
 
     this.timer.update()
     this.enterStart = this.timer.getElapsed()
@@ -563,10 +616,13 @@ export class GalaxyRenderer {
 
   clearScene() {
     this.clearBackdrop()
-    if (!this.starMesh) return
-    this.scene.remove(this.starMesh)
-    this.starMesh.geometry.dispose()
-    this.starMesh = null
+    if (this.starMesh) {
+      this.scene.remove(this.starMesh)
+      this.starMesh = null
+    }
+    for (const geometry of this.geometries.values()) geometry.dispose()
+    this.geometries.clear()
+    this.data = null
   }
 
   resize = () => {
@@ -593,7 +649,6 @@ export class GalaxyRenderer {
     this.resizeObserver.disconnect()
     this.rig.dispose()
     this.clearScene()
-    this.quad.dispose()
     this.material.dispose()
     const textures = [this.textures.flare, this.textures.gradient, this.textures.coreFlare, this.textures.noise]
     textures.push(...this.textures.nebulae)

@@ -29,7 +29,7 @@ const SUN_STOPS = [
 ];
 
 // 壳面背面亮度系数。
-const SHELL_BACK_FACTOR = 0.73;
+const SHELL_BACK_FACTOR = 0.8;
 
 const STAR_LINEAR_STOPS = STAR_STOPS.map(([t, rgb]) => [t, rgb.map(srgbToLinear)]);
 

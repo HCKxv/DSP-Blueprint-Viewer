@@ -3,6 +3,7 @@ import FactoryInfo from './FactoryInfo.vue'
 import FactorySelection from './FactorySelection.vue'
 import FactoryStats from './FactoryStats.vue'
 import FactoryBatchEdit from './FactoryBatchEdit.vue'
+import FactorySettings from './FactorySettings.vue'
 import ToolSlider from '../ToolSlider.vue'
 import {
   factory,
@@ -17,12 +18,13 @@ import {
 } from '../../stores/factory'
 import { show } from '../../stores/toast'
 
-/** 四档的图标在模板里，这里只要 value 与 label */
+/** 五档的图标在模板里，这里只要 value 与 label */
 const viewItems = [
   { value: 'info', label: '信息' },
   { value: 'detail', label: '详情' },
   { value: 'stats', label: '统计' },
   { value: 'batch', label: '批量编辑' },
+  { value: 'settings', label: '设置' },
 ]
 
 function onClose() {
@@ -64,7 +66,7 @@ async function onSave() {
       @click="onClose"
     >关闭蓝图</button>
 
-    <!-- 四档滑块: 信息 / 详情 / 统计 / 批量编辑 -->
+    <!-- 五档滑块: 信息 / 详情 / 统计 / 批量编辑 / 设置 -->
     <ToolSlider
       v-model="factoryView"
       class="factory-view-switch"
@@ -91,18 +93,24 @@ async function onSave() {
           <path d="M8 8L2.8 8" />
         </svg>
         <!-- 批量编辑 -->
-        <svg v-else viewBox="0 0 16 16">
+        <svg v-else-if="item.value === 'batch'" viewBox="0 0 16 16">
           <path d="M10.16 3.94A4.6 4.6 0 0 1 9.94 12.17" />
           <path d="M5.84 12.06A4.6 4.6 0 0 1 6.06 3.83" />
           <polygon points="10.79 10.9 8.72 12.54 11.19 13.47" />
           <polygon points="5.21 5.1 7.28 3.46 4.81 2.53" />
+        </svg>
+        <!-- 设置 -->
+        <svg v-else viewBox="0 0 16 16">
+          <path transform="rotate(30 8 8)" d="M5.4 3.5 6.48 3.03 6.7 1.32H9.3L9.52 3.03 10.6 3.5 11.55 4.2 13.13 3.54 14.43 5.79 13.07 6.83 13.2 8 13.07 9.17 14.43 10.21 13.13 12.46 11.55 11.8 10.6 12.5 9.52 12.97 9.3 14.68H6.7L6.48 12.97 5.4 12.5 4.45 11.8 2.87 12.46 1.57 10.21 2.93 9.17 2.8 8 2.93 6.83 1.57 5.79 2.87 3.54 4.45 4.2Z" />
+          <circle cx="8" cy="8" r="2.2" />
         </svg>
       </template>
     </ToolSlider>
   </div>
 
   <div class="scroll-y factory-scroll">
-    <FactoryBatchEdit v-if="factoryView === 'batch'" />
+    <FactorySettings v-if="factoryView === 'settings'" />
+    <FactoryBatchEdit v-else-if="factoryView === 'batch'" />
     <FactoryInfo v-else-if="factoryView === 'info'" />
     <FactoryStats v-else-if="factoryView === 'stats'" />
     <FactorySelection v-else />
@@ -163,10 +171,10 @@ async function onSave() {
   margin-right: auto;
 }
 
-/* 四档滑块（滑动件本身见 components/ToolSlider.vue） */
+/* 五档滑块（滑动件本身见 components/ToolSlider.vue） */
 .factory-view-switch {
   display: inline-grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   margin-left: auto;
 }
 
@@ -178,7 +186,7 @@ async function onSave() {
   gap: 0;
 }
 
-/* 信息 = 文件 / 详情 = 放大镜 / 统计 = 饼状图 / 批量编辑 = 循环双箭头，线性图标跟着档位文字色走 */
+/* 信息 = 文件 / 详情 = 放大镜 / 统计 = 饼状图 / 批量编辑 = 循环双箭头 / 设置 = 齿轮，线性图标跟着档位文字色走 */
 .factory-view-switch :deep(svg) {
   width: 14px;
   height: 14px;

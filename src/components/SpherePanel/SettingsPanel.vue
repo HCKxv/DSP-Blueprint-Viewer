@@ -119,7 +119,7 @@ function onSailDensityInput(e: Event) {
         模型:
         <div class="menu">
           <select class="speed-select" :value="store.model" @change="onModelChange">
-            <option value="detailed">精细模型</option>
+            <option value="detailed">游戏模型</option>
             <option value="simplified">简化模型</option>
           </select>
           <label><span v-if="store.model === 'detailed'">

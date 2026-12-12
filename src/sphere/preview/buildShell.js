@@ -1,6 +1,6 @@
 /** buildShell — 壳层渲染对象组装 */
 import * as THREE from 'three';
-import { applyCellPatterns, buildBackCells } from './shellPattern.js';
+import { applyCellPatterns, buildBackCells, PAINT_MASK_LAYER } from './shellPattern.js';
 import nodeMesh0 from '../../assets/dyson/node-0.json';
 import frameMesh0 from '../../assets/dyson/frame-0.json';
 import frameMesh1 from '../../assets/dyson/frame-1.json';
@@ -70,6 +70,9 @@ const FIXED_FRAME_MATERIAL = 0x3f464d;
 const FIXED_NODE_MATERIAL = 0x4a4f55;
 const FRAME_MATERIAL_TINT = 0.02;
 const NODE_MATERIAL_TINT = 0.02;
+
+// 涂色网格不参与主渲染：preview 每帧把它单独渲成屏幕空间遮罩，供壳面着色器染色
+const STENCIL_BASE = 200;
 
 /** 框架/节点共用材质：固定材质色，按涂色计算发光，内侧面混入 backColor。 */
 function makeDysonColorMaterial({
@@ -291,43 +294,43 @@ function assembleFrames(frames, shellGroup, starEmissionColor, backColor) {
   }
 }
 
-/**
- * 涂色烘焙材质: 顶点色的 (rgb 原色, a 涂色状态) 原样写进贴图两半，
- * 亮度与压暗都由壳面着色器按这个状态算（见 shellPattern.js）。
- *
- * 要绕开的坑: three 的 color_fragment 会把 diffuseColor 乘上 vColor 整体（含 a），
- * a 是状态不是透明度，被乘进去颜色就按状态衰减了 —— 这里直接覆写，不做乘法。
- * 配 NoBlending: 涂色网格互不重叠，没涂色的方向保持清除色（全黑、a=0）。
- */
-function makePaintingMaterial() {
-  const mat = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    depthWrite: true,
-    // 从球心往外烘焙，相机看到的是内侧 ⇒ BackSide
-    side: THREE.BackSide,
+/** 涂色遮罩材质：顶点色原样写进遮罩，染色由壳面着色器做 */
+function makePaintingMaskMaterial() {
+  return new THREE.ShaderMaterial({
+    vertexShader: `
+attribute vec4 color;
+varying vec4 vPaintColor;
+void main() {
+  vPaintColor = color;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+    fragmentShader: `
+varying vec4 vPaintColor;
+void main() {
+  gl_FragColor = vPaintColor;
+}`,
+    // 遮罩是数据：不混合、不测深度
     blending: THREE.NoBlending,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.FrontSide,
   });
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vPaintColor;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\n\tvPaintColor = vColor;\n');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vPaintColor;')
-      .replace('#include <color_fragment>', '\tdiffuseColor = vPaintColor;');
-  };
-  return mat;
 }
 
-/** 涂色: 建烘焙源 Group（不加入场景，交给 bakeShellPainting 烘成立方体贴图） */
-function assemblePainting(parts) {
+/** 涂色遮罩网格（几何来自 Worker 的 layer.painting） */
+function assemblePaintingMask(parts) {
   if (!parts || !parts.length) return null;
   const group = new THREE.Group();
-  group.name = 'shellPaintingSource';
+  group.name = 'shellPaintingMask';
+  const mat = makePaintingMaskMaterial();
   for (const part of parts) {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(part.positions, 3));
     geom.setAttribute('color', new THREE.Float32BufferAttribute(part.colors, 4));
-    const mesh = new THREE.Mesh(geom, makePaintingMaterial());
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.name = 'shellPainting';
+    // 只在遮罩 pass 渲染（主渲染的相机层不含它）
+    mesh.layers.set(PAINT_MASK_LAYER);
     mesh.frustumCulled = false;
     group.add(mesh);
   }
@@ -335,7 +338,7 @@ function assemblePainting(parts) {
 }
 
 /**
- * 构建一个壳层的全部渲染对象（节点、框架、细胞板、背面图案层、涂色烘焙源）。
+ * 构建一个壳层的全部渲染对象（节点、框架、细胞板、背面图案层、涂色遮罩）。
  *
  * 几何在 Worker 里算（不回退主线程）；失败或超时直接抛出，由上层放弃整次构建。
  *
@@ -346,8 +349,8 @@ function assemblePainting(parts) {
  * @param {THREE.Material} sharedBackMaterial  壳面背面材质
  * @param {THREE.Color} starEmissionColor       未涂色框架发光色
  * @param {THREE.Color} backColor               节点/框架内侧混入的光照色
- * @returns {Promise<{group: THREE.Group, pole: THREE.Vector3, cells: THREE.Group|null, paintingGroup: THREE.Group|null}>}
- *          group 为整层（含背面），cells 仅正面细胞，paintingGroup 为涂色烘焙源
+ * @returns {Promise<{group: THREE.Group, pole: THREE.Vector3, cells: THREE.Group|null}>}
+ *          group 为整层（含背面与涂色层），cells 仅正面细胞
  */
 export async function buildShellLayer(shData, orbit, scale, nodeGeoms, sharedBackMaterial, starEmissionColor, backColor) {
   const layer = await computeLayerInWorker({ shData, orbit, scale });
@@ -362,21 +365,20 @@ export async function buildShellLayer(shData, orbit, scale, nodeGeoms, sharedBac
   if (cellMesh) {
     shellGroup.add(cellMesh);
     // 图案补丁（按各细胞的图案）+ 背面图案层（几何共用、只画图案）
-    applyCellPatterns(cellMesh, orbit);
-    buildBackCells(cellMesh, shellGroup, sharedBackMaterial, orbit);
+    applyCellPatterns(cellMesh, orbit, scale);
+    buildBackCells(cellMesh, shellGroup, sharedBackMaterial, orbit, scale);
   }
 
-  const paintingGroup = assemblePainting(layer.painting);
+  // 涂色: 屏幕空间遮罩网格（preview 单独渲一遍给壳面着色器采样）
+  const paintingMask = assemblePaintingMask(layer.painting);
+  if (paintingMask) shellGroup.add(paintingMask);
 
   return {
     group: shellGroup,
     pole: new THREE.Vector3(layer.pole.x, layer.pole.y, layer.pole.z).normalize(),
     cells: cellMesh,
-    paintingGroup,
   };
 }
-
-const STENCIL_BASE = 200;
 
 export async function buildShellSimpleLayer(shData, orbit, scale, sharedBackMaterial) {
   const data = await computeLayerInWorker({ model: 'simplified', shData, orbit, scale });
