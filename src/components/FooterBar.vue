@@ -3,7 +3,10 @@ import { onMounted, onBeforeUnmount, ref } from 'vue'
 import PwaStatus from './PwaStatus.vue'
 import ChangelogModal from './ChangelogModal.vue'
 import ContactModal from './ContactModal.vue'
+import { useVercount } from "@vercount/vue";
 
+const { pagePv, sitePv, siteUv } = useVercount();
+const visitorStatsEnabled = import.meta.env.VITE_VISITOR_STATS === 'true'
 const showPwaStatus = import.meta.env.VITE_SHOW_PWA_STATUS === 'true'
 const changelogModal = ref<InstanceType<typeof ChangelogModal> | null>(null)
 const contactModal = ref<InstanceType<typeof ContactModal> | null>(null)
@@ -119,8 +122,8 @@ onBeforeUnmount(() => {
     </button>
     <template v-for="link in links" :key="link.href">
       |
-      <a :href="link.href" target="_blank" rel="noopener">
-        <div class="footer-item">{{ link.label }}</div>
+      <a :href="link.href" target="_blank" rel="noopener" class="footer-item">
+        {{ link.label }}
       </a>
     </template>
     <template v-if="contact.length">
@@ -128,6 +131,10 @@ onBeforeUnmount(() => {
       <button type="button" class="footer-item" @click="contactModal?.open()">
         联系方式
       </button>
+    </template>
+    <template v-if="visitorStatsEnabled">
+      |
+      <span> {{ pagePv }} / {{ siteUv }}</span>
     </template>
   </div>
   <ChangelogModal ref="changelogModal" />
@@ -144,6 +151,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   display: flex;
   gap: 10px;
+  align-items: center;
   justify-content: center;
   margin: 2px;
 }
@@ -153,11 +161,6 @@ onBeforeUnmount(() => {
   text-decoration: none;
 }
 
-.footer-bar a:hover .footer-item {
-  background: var(--state-hover);
-  color: var(--fg);
-}
-
 .footer-bar button.footer-item {
   background: transparent;
   color: var(--fg-secondary);
@@ -165,7 +168,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.footer-bar button.footer-item:hover {
+.footer-bar .footer-item:hover {
   background: var(--state-hover);
   color: var(--fg);
 }

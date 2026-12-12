@@ -67,7 +67,7 @@ function toLinearColor(rgb) {
 }
 
 // 泛光参数
-const BLOOM_STRENGTH = 0.4;
+const BLOOM_STRENGTH = 0.18;
 const BLOOM_RADIUS = 0.3;
 const BLOOM_THRESHOLD = 0.8;
 const MAX_PIXEL_RATIO = 2;
@@ -100,7 +100,7 @@ class DysonSpherePreview {
     this._shellRotationEnabled = true;
     this._shellSpeed = 0.05;
     this._currentScale = 1;
-    this._clock = new THREE.Clock();
+    this._timer = new THREE.Timer();
     this._animFrameId = null;
     this._needsRender = true;   // 脏标记: 旋转/交互/场景变化时置位，静止时跳过渲染（省电）
     this._resizeObserver = null;
@@ -685,9 +685,10 @@ class DysonSpherePreview {
 
   _startLoop() {
     const rotTmp = new THREE.Quaternion();
-    const loop = () => {
+    const loop = (timestamp) => {
       this._animFrameId = requestAnimationFrame(loop);
-      const dt = Math.min(this._clock.getDelta(), 0.1);
+      this._timer.update(timestamp);
+      const dt = Math.min(this._timer.getDelta(), 0.1);
       if (this._shellRotationEnabled && (this._shellGroups.length || this._cloudGroups.length)) {
         const maxR = this._currentScale > 0 ? 1 / this._currentScale : 1;
         let hasVisibleRotating = false;

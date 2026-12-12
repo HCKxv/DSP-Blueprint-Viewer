@@ -311,7 +311,7 @@ export class GalaxyRenderer {
     this.renderer.setClearColor(new THREE.Color(0x02040a).convertSRGBToLinear())
 
     this.scene = new THREE.Scene()
-    this.clock = new THREE.Clock()
+    this.timer = new THREE.Timer()
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.1, 1000)
     this.camera.position.set(0, 10, 40)
     this.rig = new GalaxyCameraRig(this.camera, canvas, { distance: 40, pitch: -0.6, yaw: 0 })
@@ -428,7 +428,8 @@ export class GalaxyRenderer {
     this.camera.far = this.radius * 60
     this.camera.updateProjectionMatrix()
 
-    this.enterStart = this.clock.getElapsedTime()
+    this.timer.update()
+    this.enterStart = this.timer.getElapsed()
     this.material.uniforms.uEnterTime.value = 0
     this.startEnterAnimation()
   }
@@ -542,7 +543,7 @@ export class GalaxyRenderer {
 
   updateBackdrop() {
     if (!this.backdrop) return
-    const time = this.clock.getElapsedTime() / 20
+    const time = this.timer.getElapsed() / 20
     for (const mesh of this.backdrop.children) {
       mesh.material.uniforms.uTime.value = time
     }
@@ -551,7 +552,8 @@ export class GalaxyRenderer {
   startEnterAnimation() {
     if (this.frame) cancelAnimationFrame(this.frame)
     const step = () => {
-      const progress = Math.min(1, (this.clock.getElapsedTime() - this.enterStart) / ENTER_TIME)
+      this.timer.update()
+      const progress = Math.min(1, (this.timer.getElapsed() - this.enterStart) / ENTER_TIME)
       this.material.uniforms.uEnterTime.value = progress * ENTER_TIME
       this.render()
       this.frame = progress < 1 ? requestAnimationFrame(step) : 0
@@ -580,6 +582,8 @@ export class GalaxyRenderer {
   }
 
   render = () => {
+    // 本类只用 elapsed，重复 update 只会把 delta 摊小，不会让 elapsed 失真
+    this.timer.update()
     this.updateBackdrop()
     this.composer.render()
   }

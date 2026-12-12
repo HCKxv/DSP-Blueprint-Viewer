@@ -10,8 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@vercount/vue": "^0.1.0",
     "fflate": "^0.8.3",
-    "three": "0.161.0",
+    "three": "0.187.0",
     "vue": "^3.4.21"
   },
   "devDependencies": {

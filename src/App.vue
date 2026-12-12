@@ -6,7 +6,6 @@ import SphereParse from './components/SphereParse.vue'
 import FactoryParse from './components/FactoryParse.vue'
 import FooterBar from './components/FooterBar.vue'
 import PaintingParse from './components/PaintingParse.vue'
-import { loadVisitorStats } from './utils/visitorStats'
 import { clearTxtParamFromUrl, loadBlueprintFromUrl } from './utils/urlLoader'
 import { activeTool } from './stores/tool'
 import { applyBlueprintText } from './stores/blueprintImport'
@@ -15,7 +14,6 @@ import { show } from './stores/toast'
 
 const enableExternalLoad = import.meta.env.VITE_ENABLE_EXTERNAL_LOAD === 'true'
 const showFooter = import.meta.env.VITE_SHOW_FOOTER === 'true'
-const visitorStatsEnabled = import.meta.env.VITE_VISITOR_STATS === 'true'
 
 /** URL 参数加载（?txt=...） */
 function loadUrlBlueprint() {
@@ -48,7 +46,6 @@ function onMouseDown(e: MouseEvent) {
 }
 
 onMounted(() => {
-  if (visitorStatsEnabled) loadVisitorStats()
   window.addEventListener('dragover', onGlobalDragOver)
   window.addEventListener('drop', onGlobalDrop)
   document.addEventListener('mousedown', onMouseDown)
