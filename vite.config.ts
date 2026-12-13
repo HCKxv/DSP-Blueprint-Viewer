@@ -52,6 +52,7 @@ export default defineConfig({
           if (id.includes('/node_modules/')) {
             if (id.includes('/fflate/')) return 'fflate'
             if (id.includes('/three/')) return 'three'
+            if (id.includes('/@vercount/vue/') || id.includes('/@vercount/core/')) return 'vercount'
             if (id.includes('/vue/') || id.includes('/@vue/')) return 'vue'
           }
         },

@@ -72,9 +72,9 @@ onBeforeUnmount(() => {
 <template>
   <div class="app">
     <AppHeader />
-    <SphereParse v-if="activeTool === 'preview'" />
-    <PaintingParse v-else-if="activeTool === 'paint'" />
-    <FactoryParse v-else />
+    <PaintingParse v-if="activeTool === 'paint'" />
+    <FactoryParse v-else-if="activeTool === 'factory'" />
+    <SphereParse v-else />
   </div>
 
   <FooterBar v-if="showFooter" />

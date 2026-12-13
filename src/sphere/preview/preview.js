@@ -71,6 +71,14 @@ const BLOOM_STRENGTH = 0.18;
 const BLOOM_RADIUS = 0.3;
 const BLOOM_THRESHOLD = 0.8;
 const MAX_PIXEL_RATIO = 2;
+const KEYBOARD_ROTATE_SPEED = 1.2;
+const KEYBOARD_ROTATE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+
+/** 焦点在输入框 / 下拉框 / 可编辑区里时，按键不归预览管 */
+function isTypingTarget(element) {
+  const tag = element?.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element?.isContentEditable === true;
+}
 
 
 /** 让出主线程一帧（顺带让浏览器完成绘制），用于把大场景的构建切成多帧 */
@@ -121,6 +129,8 @@ class DysonSpherePreview {
 
     // 绑定的事件回调引用，用于 dispose
     this._onBlur = null;
+    this._keyHandlers = null;
+    this._heldKeys = new Set();
   }
 
   // ─── 1. 初始化场景 ─────────────────────────────────────────
@@ -176,9 +186,16 @@ class DysonSpherePreview {
       canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: e.pointerId }));
     });
     this._onBlur = () => {
+      this._heldKeys.clear();
       for (let i = 0; i < 10; i++) canvas.dispatchEvent(new PointerEvent('pointerup', { pointerId: i }));
     };
     window.addEventListener('blur', this._onBlur);
+    this._keyHandlers = {
+      down: (event) => this._onKeyDown(event),
+      up: (event) => this._onKeyUp(event),
+    };
+    window.addEventListener('keydown', this._keyHandlers.down);
+    window.addEventListener('keyup', this._keyHandlers.up);
 
     this._resizeObserver = new ResizeObserver(() => {
       this.resize();
@@ -712,6 +729,12 @@ class DysonSpherePreview {
     }
     if (this._resizeObserver) { this._resizeObserver.disconnect(); this._resizeObserver = null; }
     window.removeEventListener('blur', this._onBlur);
+    if (this._keyHandlers) {
+      window.removeEventListener('keydown', this._keyHandlers.down);
+      window.removeEventListener('keyup', this._keyHandlers.up);
+      this._keyHandlers = null;
+    }
+    this._heldKeys.clear();
     this.clearScene();
     if (this._gridGroup) {
       this._gridGroup.traverse((obj) => {
@@ -755,6 +778,30 @@ class DysonSpherePreview {
   // 内部实现
   // ═══════════════════════════════════════════════════════════
 
+  _onKeyDown(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (isTypingTarget(event.target)) return;
+    if (!KEYBOARD_ROTATE_CODES.has(event.code)) return;
+    this._heldKeys.add(event.code);
+  }
+
+  _onKeyUp(event) {
+    this._heldKeys.delete(event.code);
+  }
+
+  _updateKeyboardRotation(dt) {
+    if (!this._controls || !this._heldKeys.size) return;
+    const angle = KEYBOARD_ROTATE_SPEED * dt;
+    let yaw = 0;
+    let pitch = 0;
+    if (this._heldKeys.has('KeyA')) yaw += angle;
+    if (this._heldKeys.has('KeyD')) yaw -= angle;
+    if (this._heldKeys.has('KeyW')) pitch += angle;
+    if (this._heldKeys.has('KeyS')) pitch -= angle;
+    if (yaw) this._controls.rotateLeft(yaw);
+    if (pitch) this._controls.rotateUp(pitch);
+  }
+
   _startLoop() {
     const rotTmp = new THREE.Quaternion();
     const loop = (timestamp) => {
@@ -775,6 +822,7 @@ class DysonSpherePreview {
         for (const sg of this._cloudGroups) rotate(sg);
         if (hasVisibleRotating) this._needsRender = true; // 只有可见的旋转对象才持续渲染
       }
+      this._updateKeyboardRotation(dt);
       this._controls.update(); // 处理阻尼惯性（change 事件会置脏）
       // 静止且无交互/变化时跳过渲染（省电）
       if (this._needsRender) {

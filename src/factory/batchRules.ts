@@ -240,8 +240,8 @@ if (experimentalFeatures) {
           kind: 'select',
           field: 'direction',
           items: [
-            { value: 'x', label: '左右' },
-            { value: 'y', label: '上下' },
+            { value: 'x', label: '东西' },
+            { value: 'y', label: '南北' },
           ],
         },
       ],

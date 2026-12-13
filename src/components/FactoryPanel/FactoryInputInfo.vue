@@ -111,9 +111,9 @@ async function onSave() {
   <div class="scroll-y factory-scroll">
     <FactorySettings v-if="factoryView === 'settings'" />
     <FactoryBatchEdit v-else-if="factoryView === 'batch'" />
-    <FactoryInfo v-else-if="factoryView === 'info'" />
     <FactoryStats v-else-if="factoryView === 'stats'" />
-    <FactorySelection v-else />
+    <FactorySelection v-else-if="factoryView === 'detail'" />
+    <FactoryInfo v-else />
   </div>
 
   <!-- 复制/保存/还原 -->
