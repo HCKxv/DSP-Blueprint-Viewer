@@ -33,9 +33,9 @@ const INNER_DIM = 0.3;
 
 // 涂色染色比例
 const PAINT_SIGNAL_GAIN = 2.5;   // 信号增益
-const PAINT_BODY_GAIN = 0.35;    // 细胞内部（信号弱）的涂色亮度
+const PAINT_BODY_GAIN = 0.1;    // 细胞内部（信号弱）的涂色亮度
 const PAINT_LINE_GAIN = 1.0;     // 图案线（信号强）的涂色亮度
-const PAINT_SUPER_BRIGHT = 3.0;  // 超亮档倍数
+const PAINT_SUPER_BRIGHT = 2.0;  // 超亮档倍数
 
 // 图案/细网 mip 偏置：距离 10k 内为 0，之后每远一倍 +ln2 级，上限 4
 const LOD_BIAS_DIST_REF = 10000; // 参考距离（游戏世界单位，场景单位 × 1/scale）
