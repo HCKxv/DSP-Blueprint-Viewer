@@ -46,8 +46,8 @@ import { ticksTime } from '../utils.js';
 import {
   BinaryReader,
   decodeBase64Gzip,
-  FACTORY_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX,
 } from '../codec.js';
+import { FACTORY_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX } from '../prefixes.js';
 import { verifyBlueprintString } from '../checksum.js';
 import { itemName } from '../../data/itemsData.js';
 import { getParamCodec } from './factoryParams.js';
@@ -392,7 +392,7 @@ async function parseBlueprintString(blueprintString) {
     throw new Error(`蓝图格式错误: 必须以 ${BLUEPRINT_PREFIX} 开头`);
   }
 
-  const rawBody = blueprintString.slice(BLUEPRINT_PREFIX.length);  // 去掉前缀 DYBP:
+  const rawBody = blueprintString.slice(BLUEPRINT_PREFIX.length);  // 去掉蓝图前缀
   const segments = rawBody.split('"');
   if (segments.length < 3) {
     throw new Error('蓝图格式错误: 未找到中段或签名');

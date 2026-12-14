@@ -7,7 +7,7 @@ import { useVercount } from "@vercount/vue";
 
 const { pagePv, sitePv, siteUv } = useVercount();
 const visitorStatsEnabled = import.meta.env.VITE_VISITOR_STATS === 'true'
-const showPwaStatus = import.meta.env.VITE_SHOW_PWA_STATUS === 'true'
+const showPwaStatus = import.meta.env.VITE_ENABLE_PWA === 'true'
 const changelogModal = ref<InstanceType<typeof ChangelogModal> | null>(null)
 const contactModal = ref<InstanceType<typeof ContactModal> | null>(null)
 

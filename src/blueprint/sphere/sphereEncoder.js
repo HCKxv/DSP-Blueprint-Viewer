@@ -3,8 +3,8 @@ import { calcLatLimit, compactAndRebuildIds, getBodyTypeId } from './sphereUtils
 import {
   BinaryWriter,
   encodeBase64Gzip,
-  SPHERE_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX,
 } from '../codec.js';
+import { SPHERE_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX } from '../prefixes.js';
 import { computeSignature } from '../checksum.js';
 
 // 写入三维坐标

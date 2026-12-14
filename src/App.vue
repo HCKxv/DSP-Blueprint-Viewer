@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount } from 'vue'
+import { defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue'
 import AppHeader from './components/AppHeader.vue'
 import AppToast from './components/AppToast.vue'
-import SphereParse from './components/SphereParse.vue'
-import FactoryParse from './components/FactoryParse.vue'
-import FooterBar from './components/FooterBar.vue'
-import PaintingParse from './components/PaintingParse.vue'
 import { clearTxtParamFromUrl, loadBlueprintFromUrl } from './utils/urlLoader'
 import { activeTool } from './stores/tool'
 import { applyBlueprintText } from './stores/blueprintImport'
 import { startBlueprintMessageBridge } from './utils/postMessageBridge'
 import { show } from './stores/toast'
+
+const SphereParse = defineAsyncComponent(() => import('./components/SphereParse.vue'))
+const FactoryParse = defineAsyncComponent(() => import('./components/FactoryParse.vue'))
+const FooterBar = defineAsyncComponent(() => import('./components/FooterBar.vue'))
+const PaintingParse = defineAsyncComponent(() => import('./components/PaintingParse.vue'))
 
 const enableExternalLoad = import.meta.env.VITE_ENABLE_EXTERNAL_LOAD === 'true'
 const showFooter = import.meta.env.VITE_SHOW_FOOTER === 'true'

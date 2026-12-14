@@ -2,8 +2,8 @@ import { getCurrentTicks } from '../utils.js';
 import {
   BinaryWriter,
   encodeBase64Gzip,
-  FACTORY_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX,
 } from '../codec.js';
+import { FACTORY_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX } from '../prefixes.js';
 import { computeSignature } from '../checksum.js';
 import { getParamCodec } from './factoryParams.js';
 import { buildExternalFields } from './externalFields.js';

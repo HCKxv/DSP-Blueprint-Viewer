@@ -1,0 +1,2 @@
+export const SPHERE_BLUEPRINT_PREFIX = 'DYBP:';
+export const FACTORY_BLUEPRINT_PREFIX = 'BLUEPRINT:';

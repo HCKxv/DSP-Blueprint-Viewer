@@ -8,9 +8,6 @@ import {
   infoOf,
   makeBaseFromBlueprint,
 } from '../painting/baseBlueprint.js'
-import { parseBlueprintString } from '../blueprint/sphere/sphereParser.js'
-import { blueprintTypeName } from '../blueprint/sphere/sphereUtils.js'
-import { stringifyBlueprint as stringifyFactoryBlueprint } from '../blueprint/factory/factoryEncoder.js'
 import { createPlanetGrid, DEFAULT_PLANET_RADIUS } from '../grid/planetGrid.js'
 import { forgetImage, loadImage } from '../painting/imageLoader.js'
 import { imageAspectError } from '../painting/imageLimits.js'
@@ -571,8 +568,10 @@ export async function importBaseBlueprint(
     const text = (isFile ? await source.text() : source).trim()
     if (!text) return { ok: false, message: '蓝图内容是空的' }
 
+    const { parseBlueprintString } = await import('../blueprint/sphere/sphereParser.js')
     const bp = await parseBlueprintString(text)
     if (!bp?.singleShell) {
+      const { blueprintTypeName } = await import('../blueprint/sphere/sphereUtils.js')
       const name = blueprintTypeName(bp.typeId)
       return { ok: false, message: `只支持单层戴森壳蓝图（这份是「${name}」）` }
     }
@@ -618,7 +617,8 @@ async function foundationBlueprintString(): Promise<string> {
       layout: 10,
       icons: [1131, 0, 0, 0, 0],
     })
-    const pending = stringifyFactoryBlueprint(bp)
+    const { stringifyBlueprint } = await import('../blueprint/factory/factoryEncoder.js')
+    const pending = stringifyBlueprint(bp)
     foundationBlueprintCache = { paint, text: pending }
     // 编码失败别把坏结果留在缓存里，下次点了重新编
     pending.catch(() => {

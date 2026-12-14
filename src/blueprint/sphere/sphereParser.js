@@ -28,8 +28,8 @@ import { blueprintTypeName } from './sphereUtils.js';
 import {
   BinaryReader,
   decodeBase64Gzip,
-  SPHERE_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX,
 } from '../codec.js';
+import { SPHERE_BLUEPRINT_PREFIX as BLUEPRINT_PREFIX } from '../prefixes.js';
 import { verifyBlueprintString } from '../checksum.js';
 
 // 解析蓝图头部

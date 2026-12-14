@@ -1,12 +1,10 @@
 /** 蓝图文本的统一导入入口 */
 import { activeTool } from './tool'
-import { loadBlueprintText } from './factory'
-import { parseBlueprint, store } from './preview'
 import { show } from './toast'
 import {
   FACTORY_BLUEPRINT_PREFIX,
   SPHERE_BLUEPRINT_PREFIX,
-} from '../blueprint/codec.js'
+} from '../blueprint/prefixes.js'
 
 /** 蓝图种类 */
 export type BlueprintKind = 'sphere' | 'factory'
@@ -52,12 +50,14 @@ export async function applyBlueprintText(raw: string): Promise<ImportResult> {
 
   if (type === 'factory') {
     activeTool.value = 'factory'
+    const { loadBlueprintText } = await import('./factory')
     const res = await loadBlueprintText(text)
     show(res.ok ? res.message : `加载蓝图失败：\n${res.message}`)
     return { ok: res.ok, message: res.message, kind: type }
   }
 
   activeTool.value = 'preview'
+  const { parseBlueprint, store } = await import('./preview')
   store.input = text
   // 球体预览的「解析中 / 成功 / 失败」提示由 parseBlueprint 自己弹出
   await parseBlueprint()

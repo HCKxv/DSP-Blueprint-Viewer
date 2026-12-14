@@ -38,22 +38,22 @@ function computeLayerInWorker(payload, timeoutMs = LAYER_BUILD_TIMEOUT_MS) {
       w.removeEventListener('message', onMsg);
       w.removeEventListener('error', onErr);
       clearTimeout(timer);
-      pendingAbort = null;
+      if (pendingAbort === fail) pendingAbort = null;
     };
     const fail = (err) => {
       if (settled) return;
       settled = true;
       cleanup();
-      layerWorker?.terminate();
-      layerWorker = null;
+      w.terminate();
+      if (layerWorker === w) layerWorker = null;
       reject(err);
     };
     pendingAbort = fail;
     function onMsg(e) {
       if (settled) return;
+      if (e.data && e.data.error) { fail(new Error(e.data.error)); return; }
       settled = true;
       cleanup();
-      if (e.data && e.data.error) { fail(new Error(e.data.error)); return; }
       resolve((e.data && e.data.layer) || null);
     }
     function onErr(e) { fail(new Error((e && e.message) || 'Worker 执行出错')); }
@@ -61,7 +61,11 @@ function computeLayerInWorker(payload, timeoutMs = LAYER_BUILD_TIMEOUT_MS) {
       () => fail(new Error('构建超时')), timeoutMs);
     w.addEventListener('message', onMsg);
     w.addEventListener('error', onErr);
-    w.postMessage(payload);
+    try {
+      w.postMessage(payload);
+    } catch (err) {
+      fail(err);
+    }
   });
 }
 

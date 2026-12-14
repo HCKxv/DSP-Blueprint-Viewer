@@ -1,10 +1,6 @@
 // segmentTable / DetermineLongitudeSegmentCount 与行星地基网格共用（戴森球壳面网格 segment 固定 60）
 import { determineLongitudeSegmentCount, latLngToLocal } from './planetGrid.js';
-// 测地线资产表
-let geoAssetsPromise = null;
-function loadGeoAssets() {
-  return geoAssetsPromise ??= import('./shellGridAssets.js');
-}
+import { loadGridAsset } from './shellGridAssets.js';
 /**
  * shellGrid — 戴森球壳面网格（经纬线网格 + 测地线网格）几何模块
  *
@@ -122,33 +118,13 @@ function buildGraticuleGeometry(colors) {
 
 // ─── 测地线网格 (geo4 / geo8 / geo20) ───
 
-const GEO_ASSET_KEYS = {
-  1: 'dyson-grid-geo20',
-  2: 'dyson-grid-geo8',
-  3: 'dyson-grid-geo4',
-};
-
-const geoAssetCache = new Map();
-
-async function getGeoAsset(gridType) {
-  const key = GEO_ASSET_KEYS[gridType];
-  if (!key) return null;
-  if (!geoAssetCache.has(gridType)) {
-    const { GRID_ASSETS, decodeGridAsset } = await loadGeoAssets();
-    const entry = GRID_ASSETS[key];
-    if (!entry) return null;
-    geoAssetCache.set(gridType, decodeGridAsset(entry));
-  }
-  return geoAssetCache.get(gridType);
-}
-
 /**
  * 生成测地线网格涂色几何
  * @returns {Promise<Array|null>} [{ positions, colors }]
  */
 async function buildGeoGeometry(fillGrid) {
   const colors = fillGrid.colors;
-  const asset = await getGeoAsset(fillGrid.gridType);
+  const asset = await loadGridAsset(fillGrid.gridType);
   if (!asset) return null;
   const nTris = asset.indices.length / 3;
 

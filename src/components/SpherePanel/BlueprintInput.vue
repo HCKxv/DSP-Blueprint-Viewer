@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { store, parseBlueprint, resetBlueprint, handleBlueprintText } from '../../stores/preview'
 import { show } from '../../stores/toast'
-import { SPHERE_BLUEPRINT_PREFIX } from '../../blueprint/codec.js'
 
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -130,7 +129,7 @@ function onDrop(e: DragEvent) {
       <textarea
         v-model="store.input"
         :class="{ 'drag-over': dragging }"
-        :placeholder="`粘贴以 ${SPHERE_BLUEPRINT_PREFIX} 开头的蓝图字符串\n或拖动蓝图文件到此处`"
+        :placeholder="'粘贴以 DYBP: 开头的蓝图字符串\n或拖动蓝图文件到此处'"
       ></textarea>
       <div class="drop-hint" :class="{ show: dragging }">📂 释放文件以加载蓝图</div>
     </div>

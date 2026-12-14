@@ -1,6 +1,6 @@
 import { markRaw, reactive, shallowRef, toRaw, watch } from 'vue'
 import { parseBlueprintString } from '../blueprint/sphere/sphereParser.js'
-import { SPHERE_BLUEPRINT_PREFIX } from '../blueprint/codec.js'
+import { SPHERE_BLUEPRINT_PREFIX } from '../blueprint/prefixes.js'
 import { extractSingleShell, extractStructure } from '../sphere/edit.js'
 import { stringifyBlueprint } from '../blueprint/sphere/sphereEncoder.js'
 import { computePower } from '../sphere/power/power.js'

@@ -5,7 +5,7 @@ import PwaStatus from './PwaStatus.vue'
 import ChangelogModal from './ChangelogModal.vue'
 import { TOOLS, activeTool } from '../stores/tool'
 
-const showPwaStatus = import.meta.env.VITE_SHOW_PWA_STATUS === 'true'
+const showPwaStatus = import.meta.env.VITE_ENABLE_PWA === 'true'
 
 const version = import.meta.env.VITE_APP_VERSION || '0.0'
 const changelogModal = ref<InstanceType<typeof ChangelogModal> | null>(null)
