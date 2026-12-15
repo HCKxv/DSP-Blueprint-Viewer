@@ -239,6 +239,13 @@ float gPatternMask = 0.0;
 float gFineMask = 0.0;
 vec3 gPatternLineColor = vec3(0.0);
 vec3 gFineLineColor = vec3(0.0);
+// 屏幕空间 UV 步长 → 隐式 mip 级别（画布越小、透视越斜越大）
+float shellImplicitLod(vec2 uv, float texSize) {
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  float uvStep = max(max(abs(dx.x), abs(dx.y)), max(abs(dy.x), abs(dy.y)));
+  return clamp(log2(max(uvStep * texSize, 1e-6)), 0.0, 12.0);
+}
 `)
       .replace('#include <color_fragment>', `#include <color_fragment>
 // 涂色遮罩：rgb = 涂色原色，a = 涂色状态（0.5 普通 / 1 超亮）
@@ -251,20 +258,24 @@ vec2 localUV = vPatternUV - vec2((-2.0 * vPatternMN.x + vPatternMN.y) / 3.0,
                                  -(vPatternMN.x + vPatternMN.y) / 3.0);
 // 线色以压暗前的底色为基准，INNER_DIM 只影响细胞内部
 vec3 baseColor = diffuseColor.rgb;
-// mip 偏置：按到相机的游戏世界距离
+// 距离偏置：按到相机的游戏世界距离
 float distGame = distance(cameraPosition, vWorldPos) * uWorldScale;
 float cellLod = clamp(log(max(distGame / ${LOD_BIAS_DIST_REF.toFixed(1)}, 1e-6)), 0.0, ${LOD_BIAS_MAX.toFixed(1)});
+float patPixelLod = shellImplicitLod(vPatternUV, float(textureSize(uPatternEmis, 0).x));
+// 取大而非相加，避免画面已糊时二次降级
+float patLod = max(cellLod, patPixelLod);
 // 细胞内部底色（与距离无关）
 vec3 innerColor = baseColor * ${INNER_DIM.toFixed(4)};
 // 图案信号（涂色染色要用）
 float patternInk = 0.0;
 if (uHasPattern > 0.5) {
-  float ink = texture2D(uPatternEmis, vPatternUV, cellLod).r;
+  float ink = texture2D(uPatternEmis, vPatternUV, patLod - patPixelLod).r;
   patternInk = ink;
   // 近场硬阈值线，远场用 mip 均值（亮度守恒）
   float hardMask = smoothstep(uMaskLow, uMaskHigh, ink);
-  float farK = smoothstep(${LOD_SOFT_START.toFixed(4)}, ${LOD_SOFT_END.toFixed(4)}, cellLod);
-  float patternMask = mix(hardMask, ink, farK);
+  float farK = smoothstep(${LOD_SOFT_START.toFixed(4)}, ${LOD_SOFT_END.toFixed(4)}, patLod);
+  // 远场用 ink 兜底，避免硬阈值削掉覆盖率导致整片发暗
+  float patternMask = mix(hardMask, max(hardMask, ink), farK);
   vec3 lineColor = baseColor * ${WALL_GAIN.toFixed(4)} * uPatternGain;
   diffuseColor.rgb = mix(innerColor, min(lineColor, vec3(1.0)), patternMask);
   gPatternMask = patternMask;
@@ -272,11 +283,14 @@ if (uHasPattern > 0.5) {
 }
 // 细胞点细网: 采样 uv = 局部 uv × gridScale
 if (uHasFine > 0.5) {
-  // 与图案共用同一个偏置；贴图密 gridScale 倍，自动 LOD 更大，退化更早
-  float fineInk = texture2D(uFineTex, localUV * uGridScale, cellLod).r;
+  // 细网同理，UV 步长大 gridScale 倍
+  vec2 fineUV = localUV * uGridScale;
+  float finePixelLod = shellImplicitLod(fineUV, float(textureSize(uFineTex, 0).x));
+  float fineLod = max(cellLod, finePixelLod);
+  float fineInk = texture2D(uFineTex, fineUV, fineLod - finePixelLod).r;
   float fineHard = smoothstep(${FINE_MASK_LOW.toFixed(4)}, ${FINE_MASK_HIGH.toFixed(4)}, fineInk);
-  float fineFar = smoothstep(${LOD_SOFT_START.toFixed(4)}, ${LOD_SOFT_END.toFixed(4)}, cellLod);
-  float fineMask = mix(fineHard, fineInk, fineFar);
+  float fineFar = smoothstep(${LOD_SOFT_START.toFixed(4)}, ${LOD_SOFT_END.toFixed(4)}, fineLod);
+  float fineMask = mix(fineHard, max(fineHard, fineInk), fineFar);
   vec3 fineLine = baseColor * ${FINE_GAIN.toFixed(4)};
   diffuseColor.rgb = mix(diffuseColor.rgb, min(fineLine, vec3(1.0)), fineMask);
   gFineMask = fineMask;

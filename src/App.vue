@@ -25,11 +25,9 @@ function loadUrlBlueprint() {
   }
   loadBlueprintFromUrl({
     onLoadStart: () => show('正在加载蓝图',10_000),
-    onLoaded: (text) => {
-      applyBlueprintText(text).catch((e: Error) => show(`加载蓝图失败：\n${e.message}`))
-    },
+    onLoaded: (text) => applyBlueprintText(text),
     onError: (e) => show(`加载蓝图失败：\n${e.message}`),
-  }).catch((e: Error) => show(`加载蓝图失败：\n${e.message}`))
+  })
 }
 
 let stopBlueprintBridge: (() => void) | undefined

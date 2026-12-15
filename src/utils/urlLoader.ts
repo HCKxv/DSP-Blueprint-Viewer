@@ -32,7 +32,8 @@ const ensureSlash = (s: string): string => s.endsWith('/') ? s : `${s}/`
 
 function isUrlAllowed(url: URL, list: string[] = DEFAULT_WHITELIST): boolean {
   const dirPath = ensureSlash(url.hostname + url.pathname)
-  return list.some((prefix) => dirPath.startsWith(ensureSlash(prefix))
+  return list.some(
+    (prefix) => dirPath.startsWith(ensureSlash(prefix))
   )
 }
 
