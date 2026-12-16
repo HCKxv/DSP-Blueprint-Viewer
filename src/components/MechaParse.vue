@@ -1,0 +1,1103 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRefs, watch } from 'vue'
+import PaintingSection from './PaintingPanel/PaintingSection.vue'
+import {
+  DEFAULT_MECHA_KEY,
+  attachMechaViewer,
+  canRestoreMechaVisibility as canRestoreVisibility,
+  saveMechaBlueprint,
+  initMecha,
+  loadDefaultMecha,
+  loadMechaFile,
+  loadMechaSample,
+  mecha,
+  resetMechaView,
+  restoreMechaVisibility,
+  setMechaAction,
+  setMechaPartsTab,
+  toggleMechaAutoRotate,
+  toggleMechaBone,
+  toggleMechaPart,
+} from '../stores/mecha'
+import type { BoneArmorData, MechaBlueprint } from '../mecha/mechaParser'
+import { SAMPLE_MECHAS } from '../mecha/mechaAssets'
+import { MechaViewer } from '../mecha/MechaViewer'
+import type { MechaAction } from '../mecha/MechaViewer'
+import {
+  calcMechaStats,
+  displayMechaName,
+  formatConsumption,
+  formatDurability,
+  formatWeight,
+  rgbaToCss,
+} from '../mecha/mechaStats'
+import { itemName } from '../data/itemsData.js'
+import { iconUrl } from '../factory/icon/iconUrls'
+
+const {
+  assets,
+  blueprint,
+  label: currentLabel,
+  sample: currentSample,
+  hiddenPartIds,
+  hiddenBoneIds,
+  action: mechaAction,
+  partsTab,
+  autoRotate,
+  loading,
+  loadingText,
+  assetError,
+} = toRefs(mecha)
+
+const stageEl = ref<HTMLElement | null>(null)
+
+const dragOver = ref(false)
+const isTouchInput = ref(false)
+const MECHA_ACTIONS: { value: MechaAction; label: string }[] = [
+  { value: 'default', label: '默认' },
+  { value: 'walk', label: '行走' },
+  { value: 'mining', label: '采矿' },
+  { value: 'fly', label: '飞行' },
+]
+
+const fileInput = ref<HTMLInputElement | null>(null)
+
+const modelParts = computed(() => assets.value?.model.parts ?? [])
+
+const boneMetaMap = computed(() => {
+  const map = new Map<number, { name: string; subIdx: number }>()
+  for (const b of assets.value?.model.bones ?? []) map.set(b.boneId, { name: b.name, subIdx: b.subIdx })
+  return map
+})
+
+const stats = computed(() => {
+  if (!blueprint.value || !assets.value) return null
+  return calcMechaStats(blueprint.value, assets.value.model, assets.value.armor)
+})
+
+const enabledPartCount = computed(() => {
+  let n = 0
+  for (const p of modelParts.value) if (!hiddenPartIds.value.has(p.partId)) n++
+  return n
+})
+
+const mechaName = computed(() => displayMechaName(blueprint.value))
+
+const paletteColors = computed(() => {
+  const bp = blueprint.value
+  if (!bp) return []
+  // 取前 7 个主色板颜色
+  return bp.mainColors.slice(0, 7).map((c) => rgbaToCss([c[0], c[1], c[2], 255]))
+})
+
+interface VoxelBoneItem {
+  bone: BoneArmorData
+  name: string
+  subIdx: number
+  colorCss: string
+  dims: string
+}
+
+const voxelBones = computed<VoxelBoneItem[]>(() => {
+  const bp = blueprint.value
+  const as = assets.value
+  if (!bp || !as) return []
+  const list: VoxelBoneItem[] = []
+  for (const bone of bp.bones) {
+    if (bone.voxelCount <= 0) continue
+    const meta = boneMetaMap.value.get(bone.boneId)
+    // 取第一个体素的材质颜色作为色块
+    let colorCss = '#7b8aa6'
+    const voxels = bone.voxels
+    for (let k = 0; k < voxels.length - 1; k += 2) {
+      if (voxels[k] === 0) continue
+      const ch = bone.matIds[voxels[k + 1]] ?? 0
+      const mat = bp.materials[ch]
+      const colors = mat?.colors?.length ? mat.colors : as.armor.materials[mat?.protoId ?? 0]?.colors
+      if (colors?.[0]) colorCss = rgbaToCss([colors[0][0], colors[0][1], colors[0][2], 255])
+      break
+    }
+    list.push({
+      bone,
+      name: meta?.name ?? `骨骼 #${bone.boneId}`,
+      subIdx: meta?.subIdx ?? 0,
+      colorCss,
+      dims: `${bone.sizeX}×${bone.sizeY}×${bone.sizeZ}`,
+    })
+  }
+  return list
+})
+
+const activeVoxelBoneCount = computed(() => voxelBones.value.filter((v) => !hiddenBoneIds.value.has(v.bone.boneId)).length)
+
+function partSwatch(bp: MechaBlueprint, part: { partId: number; paletteUse: number[] }): string {
+  // 未单独自定义的部件共用主色板
+  const isCustom = ((bp.partCustomMask >> BigInt(part.partId)) & 1n) !== 0n
+  const colors = isCustom ? (bp.partColors[part.partId] ?? bp.mainColors) : bp.mainColors
+  if (!colors) return 'transparent'
+  const idx = part.paletteUse?.[0] ?? 0
+  const c = colors[idx] ?? colors[0]
+  return rgbaToCss([c[0], c[1], c[2], 255])
+}
+
+function onFileChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) void loadMechaFile(file)
+  input.value = ''
+}
+
+function openFileDialog() {
+  fileInput.value?.click()
+}
+
+function onDragOver(e: DragEvent) {
+  e.preventDefault()
+  e.stopPropagation()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+  dragOver.value = true
+}
+
+function onDragLeave(e: DragEvent) {
+  e.stopPropagation()
+  dragOver.value = false
+}
+
+function onDrop(e: DragEvent) {
+  e.preventDefault()
+  e.stopPropagation()
+  dragOver.value = false
+  const file = e.dataTransfer?.files?.[0]
+  if (file) void loadMechaFile(file)
+}
+
+const scrollEl = ref<HTMLElement | null>(null)
+const canScrollUp = ref(false)
+const canScrollDown = ref(false)
+
+function updateScrollEdges() {
+  const el = scrollEl.value
+  if (!el) return
+  canScrollUp.value = el.scrollTop > 1
+  canScrollDown.value = el.scrollTop < el.scrollHeight - el.clientHeight - 1
+}
+
+let edgeObserver: ResizeObserver | null = null
+
+function observeScrollContent() {
+  edgeObserver?.disconnect()
+  const el = scrollEl.value
+  if (!el || typeof ResizeObserver === 'undefined') return
+  edgeObserver = new ResizeObserver(updateScrollEdges)
+  edgeObserver.observe(el)
+  for (const child of Array.from(el.children)) edgeObserver.observe(child)
+  updateScrollEdges()
+}
+
+// 内容高度变化后重新观察滚动区域
+watch([partsTab, blueprint, voxelBones], () => nextTick(observeScrollContent))
+
+let touchHintMq: MediaQueryList | null = null
+
+function onTouchHintMqChange(e: MediaQueryListEvent) {
+  isTouchInput.value = e.matches
+}
+
+function onPointerHintDown(e: PointerEvent) {
+  if (e.pointerType === 'touch') isTouchInput.value = true
+  else if (e.pointerType === 'mouse') isTouchInput.value = false
+}
+
+let viewerInstance: MechaViewer | null = null
+
+onMounted(async () => {
+  touchHintMq = window.matchMedia('(hover: none), (pointer: coarse)')
+  isTouchInput.value = touchHintMq.matches
+  touchHintMq.addEventListener('change', onTouchHintMqChange)
+  window.addEventListener('pointerdown', onPointerHintDown, { passive: true })
+  if (stageEl.value) {
+    try {
+      viewerInstance = new MechaViewer(stageEl.value)
+      attachMechaViewer(viewerInstance)
+    } catch (e) {
+      assetError.value = `无法初始化 3D 预览：${(e as Error).message}`
+      return
+    }
+  }
+  observeScrollContent()
+  await initMecha()
+})
+
+onBeforeUnmount(() => {
+  touchHintMq?.removeEventListener('change', onTouchHintMqChange)
+  touchHintMq = null
+  window.removeEventListener('pointerdown', onPointerHintDown)
+  edgeObserver?.disconnect()
+  edgeObserver = null
+  attachMechaViewer(null)
+  viewerInstance?.dispose()
+  viewerInstance = null
+})
+</script>
+
+<template>
+  <div class="panels panels--mecha">
+    <div class="col mecha-col">
+      <div ref="scrollEl" class="scroll-y mecha-scroll" @scroll="updateScrollEdges">
+        <PaintingSection title="加载机甲蓝图">
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".mecha"
+            class="mecha-file-input"
+            @change="onFileChange"
+          />
+          <div
+            class="mecha-drop"
+            :class="{ over: dragOver }"
+            @click="openFileDialog"
+            @dragover="onDragOver"
+            @dragleave="onDragLeave"
+            @drop="onDrop"
+          >
+            <svg class="mecha-drop-icon" viewBox="0 0 24 24">
+              <path d="M12 15V4m0 0L8 8m4-4l4 4M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3" />
+            </svg>
+            <div class="mecha-drop-main">
+              <strong>点击选择</strong> 或拖拽 <code>.mecha</code> 文件到此处
+            </div>
+            <div class="mecha-drop-sub">读取《戴森球计划》机甲蓝图文件并生成 3D 预览</div>
+          </div>
+
+          <div class="mecha-samples-row">
+            <div class="mecha-samples">
+              <span class="mecha-samples-label">默认外观</span>
+              <button
+                type="button"
+                class="btn-sm btn-ghost mecha-sample-btn"
+                :class="{ active: currentSample === DEFAULT_MECHA_KEY }"
+                :disabled="loading || !assets"
+                @click="loadDefaultMecha"
+              >伊卡洛斯</button>
+            </div>
+            <div class="mecha-samples">
+              <span class="mecha-samples-label">游戏自带</span>
+              <button
+                v-for="s in SAMPLE_MECHAS"
+                :key="s.file"
+                type="button"
+                class="btn-sm btn-ghost mecha-sample-btn"
+                :class="{ active: currentSample === s.file }"
+                :disabled="loading || !assets"
+                @click="loadMechaSample(s.file)"
+              >{{ s.label }}</button>
+            </div>
+          </div>
+
+          <div v-if="currentLabel" class="mecha-file-line">
+            <span class="mecha-file-tag">{{ currentSample === DEFAULT_MECHA_KEY ? '默认' : currentSample ? '自带' : '文件' }}</span>
+            <span class="mecha-file-name">{{ currentLabel }}</span>
+            <button v-if="!currentSample" type="button" class="btn-sm btn-ghost mecha-download-btn" @click="saveMechaBlueprint">保存</button>
+          </div>
+        </PaintingSection>
+
+        <PaintingSection title="机甲数据">
+          <div class="mecha-name-card">
+            <div class="mecha-name-text">
+              <div class="mecha-name">{{ mechaName }}</div>
+            </div>
+            <div v-if="paletteColors.length" class="mecha-palette">
+              <span
+                v-for="(c, i) in paletteColors"
+                :key="i"
+                class="mecha-palette-card"
+                :style="{ background: c }"
+              ></span>
+            </div>
+          </div>
+
+          <div v-if="stats" class="mecha-stats">
+            <div class="mecha-stat">
+              <span class="mecha-stat-label">机甲重量</span>
+              <span class="mecha-stat-value">{{ formatWeight(stats.weight) }}</span>
+            </div>
+            <div class="mecha-stat">
+              <span class="mecha-stat-label">能耗系数</span>
+              <span class="mecha-stat-value">{{ formatConsumption(stats.consumption) }}</span>
+            </div>
+            <div class="mecha-stat">
+              <span class="mecha-stat-label">机甲耐久度</span>
+              <span class="mecha-stat-value">{{ formatDurability(stats.durability) }}</span>
+            </div>
+          </div>
+          <div v-else class="mecha-empty">等待加载机甲蓝图…</div>
+
+          <div v-if="stats && stats.costItems.length > 0" class="mecha-cost-block">
+            <div class="mecha-cost-head">
+              <span>耗材统计</span>
+              <span class="mecha-section-note">{{ stats.costItems.length }} 种材料</span>
+            </div>
+            <div class="mecha-cost-list">
+              <div v-for="item in stats.costItems" :key="item.itemId" class="mecha-cost-item">
+                <img v-if="iconUrl(item.itemId)" class="mecha-cost-icon" :src="iconUrl(item.itemId)" />
+                <span v-else class="mecha-cost-icon placeholder"></span>
+                <span class="mecha-cost-name">{{ itemName(item.itemId) }}</span>
+                <span class="mecha-cost-count">×{{ item.count.toLocaleString() }}</span>
+              </div>
+            </div>
+          </div>
+        </PaintingSection>
+
+        <PaintingSection title="动作">
+          <div class="mecha-tabs mecha-action-tabs">
+            <button
+              v-for="item in MECHA_ACTIONS"
+              :key="item.value"
+              type="button"
+              class="mecha-tab"
+              :class="{ active: mechaAction === item.value }"
+              @click="setMechaAction(item.value)"
+            >{{ item.label }}</button>
+          </div>
+        </PaintingSection>
+
+        <PaintingSection title="部件">
+          <template #extra>
+            <button
+              v-if="blueprint"
+              type="button"
+              class="btn-sm btn-ghost mecha-parts-reset"
+              :disabled="!canRestoreVisibility"
+              @click="restoreMechaVisibility"
+            >还原蓝图显示</button>
+          </template>
+          <div class="mecha-tabs">
+            <button
+              type="button"
+              class="mecha-tab"
+              :class="{ active: partsTab === 'orig' }"
+              @click="setMechaPartsTab('orig')"
+            >默认部件 <span class="mecha-tab-num">{{ enabledPartCount }}/{{ modelParts.length }}</span></button>
+            <button
+              type="button"
+              class="mecha-tab"
+              :class="{ active: partsTab === 'custom' }"
+              @click="setMechaPartsTab('custom')"
+            >自定义部件 <span class="mecha-tab-num">{{ activeVoxelBoneCount }}/{{ voxelBones.length }}</span></button>
+          </div>
+
+          <div v-if="!blueprint" class="mecha-empty">等待加载机甲蓝图…</div>
+
+          <template v-else-if="partsTab === 'orig'">
+            <div class="mecha-part-list">
+              <button
+                v-for="part in modelParts"
+                :key="part.partId"
+                type="button"
+                class="mecha-part-item"
+                :class="{ off: hiddenPartIds.has(part.partId) }"
+                @click="toggleMechaPart(part.partId)"
+              >
+                <span class="mecha-swatch" :style="{ background: partSwatch(blueprint, part) }"></span>
+                <span class="mecha-part-name">{{ part.name }}</span>
+                <span class="mecha-part-state">
+                  {{ hiddenPartIds.has(part.partId) ? '已停用' : '启用' }}
+                </span>
+              </button>
+            </div>
+          </template>
+
+          <template v-else>
+            <div v-if="voxelBones.length === 0" class="mecha-empty">这份机甲蓝图没有自定义体素装甲</div>
+            <div v-else class="mecha-part-list">
+              <button
+                v-for="item in voxelBones"
+                :key="item.bone.boneId"
+                type="button"
+                class="mecha-part-item"
+                :class="{ off: hiddenBoneIds.has(item.bone.boneId) }"
+                @click="toggleMechaBone(item.bone.boneId)"
+              >
+                <span class="mecha-swatch" :style="{ background: item.colorCss }"></span>
+                <span class="mecha-part-name">{{ item.name }}<span v-if="item.subIdx > 0" class="mecha-bone-sub"> #{{ item.subIdx }}</span></span>
+                <span class="mecha-part-state">
+                  {{ hiddenBoneIds.has(item.bone.boneId) ? '已停用' : '启用' }}
+                </span>
+              </button>
+            </div>
+          </template>
+
+          <div v-if="blueprint" class="mecha-hint">点击条目可在右侧预览中显示 / 隐藏对应部件（仅本次预览，不改动文件）</div>
+        </PaintingSection>
+      </div>
+
+      <div class="scroll-edge-blur top" :class="{ show: canScrollUp }"></div>
+      <div class="scroll-edge-blur bottom" :class="{ show: canScrollDown }"></div>
+    </div>
+
+    <div class="col panel mecha-col-preview">
+      <div class="mecha-stage-wrap">
+        <div ref="stageEl" class="mecha-stage"></div>
+
+        <div class="mecha-stage-top">
+          <div class="mecha-stage-chips">
+            <button
+              type="button"
+              class="mecha-chip"
+              :class="{ on: autoRotate }"
+              @click="toggleMechaAutoRotate"
+            >旋转</button>
+            <button type="button" class="mecha-chip" @click="resetMechaView">重置视角</button>
+          </div>
+        </div>
+
+        <div class="mecha-stage-hint">{{ isTouchInput ? '单指拖动平移 · 双指拖动旋转' : '左键拖动平移 · 中键拖动旋转 · 滚轮缩放' }}</div>
+
+        <div v-if="assetError" class="mecha-stage-overlay error">
+          <div class="mecha-overlay-title">3D 预览资源加载失败</div>
+          <div class="mecha-overlay-sub">{{ assetError }}</div>
+          <button type="button" class="btn-sm btn-ghost" @click="initMecha">重试</button>
+        </div>
+        <div v-else-if="loading || !blueprint" class="mecha-stage-overlay">
+          <span class="mecha-spinner"></span>
+          <div class="mecha-overlay-title">{{ loading ? loadingText : '正在准备 3D 预览…' }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.panels--mecha {
+  grid-template-columns: minmax(380px, 1fr) minmax(0, 2.15fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "left center";
+  column-gap: 6px;
+}
+
+.panels--mecha > .mecha-col {
+  grid-area: left;
+}
+
+.panels--mecha > .mecha-col-preview {
+  grid-area: center;
+  min-width: 0;
+}
+
+.mecha-col {
+  overflow: hidden;
+  position: relative;
+}
+
+.mecha-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.scroll-edge-blur {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 30px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.scroll-edge-blur.show {
+  opacity: 1;
+}
+
+.scroll-edge-blur.top {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(11, 16, 32, 0.7), rgba(11, 16, 32, 0));
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+}
+
+.scroll-edge-blur.bottom {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(11, 16, 32, 0.7), rgba(11, 16, 32, 0));
+  mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);
+}
+
+.mecha-file-input {
+  display: none;
+}
+
+.mecha-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.mecha-drop:hover,
+.mecha-drop:focus-visible {
+  border-color: var(--accent);
+  background: var(--state-hover);
+  outline: none;
+}
+
+.mecha-drop.over {
+  border-color: var(--fg-accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-secondary));
+}
+
+.mecha-drop-icon {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--fg-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mecha-drop-main {
+  font-size: 13px;
+  color: var(--fg-secondary);
+}
+
+.mecha-drop-main strong {
+  color: var(--fg);
+}
+
+.mecha-drop-main code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-component);
+  color: var(--fg-accent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+
+.mecha-drop-sub {
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.mecha-samples-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: 4px;
+}
+
+.mecha-samples {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.mecha-samples-label {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.mecha-sample-btn {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.mecha-sample-btn.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 30%, var(--bg-component));
+  color: var(--fg);
+}
+
+.mecha-file-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.mecha-file-tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line-strong);
+  background: var(--bg-component);
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.mecha-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mecha-download-btn {
+  flex: none;
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.mecha-name-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mecha-name-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mecha-name {
+  font-size: 18px;
+  font-weight: bold;
+  color: var(--fg);
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+/* 色卡：一行 7 张倾斜平行四边形 */
+.mecha-palette {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 148px;
+  height: 22px;
+}
+
+.mecha-palette-card {
+  flex: none;
+  width: 16px;
+  height: 22px;
+  border-radius: 1.5px;
+  transform: skewX(-27deg);
+}
+
+.mecha-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mecha-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mecha-stat-label {
+  font-size: 13px;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+}
+
+.mecha-stat-value {
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mecha-empty {
+  padding: 10px 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  color: var(--fg-muted);
+  text-align: center;
+}
+
+.mecha-section-note {
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.mecha-cost-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mecha-cost-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.mecha-cost-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.mecha-cost-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-secondary);
+  min-width: 0;
+}
+
+.mecha-cost-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  object-fit: contain;
+}
+
+.mecha-cost-icon.placeholder {
+  border-radius: var(--radius-xs);
+  background: var(--bg-component);
+}
+
+.mecha-cost-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mecha-cost-count {
+  flex: none;
+  font-size: 12px;
+  font-weight: bold;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.mecha-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-stage);
+}
+
+.mecha-action-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mecha-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.mecha-tab:hover {
+  background: transparent;
+  color: var(--fg);
+}
+
+.mecha-tab.active,
+.mecha-tab.active:hover {
+  background: var(--accent);
+  color: #fff;
+  font-weight: bold;
+}
+
+.mecha-tab-num {
+  font-size: 11px;
+  font-weight: normal;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.mecha-part-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mecha-parts-reset {
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.mecha-part-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-secondary);
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+}
+
+.mecha-part-item:hover {
+  border-color: var(--line-hover);
+  background: var(--state-hover);
+  color: var(--fg);
+}
+
+.mecha-part-item.off {
+  opacity: 0.45;
+  background: var(--state-disabled);
+}
+
+.mecha-part-item.off .mecha-part-state {
+  color: var(--fg-muted);
+}
+
+.mecha-swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+
+.mecha-part-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mecha-part-state {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.mecha-bone-sub {
+  color: var(--fg-muted);
+  font-weight: normal;
+}
+
+.mecha-hint {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--fg-muted);
+}
+
+.mecha-col-preview {
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.mecha-stage-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  overflow: hidden;
+  border-radius: calc(var(--radius-sm) - 1px);
+  background:
+    radial-gradient(90% 70% at 50% 66%, #1a3159 0%, #10203c 38%, #0a1223 70%, #060a14 100%);
+}
+
+.mecha-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.mecha-stage-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.mecha-stage-chips {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.mecha-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line-strong);
+  background: rgba(13, 22, 43, 0.78);
+  color: var(--fg-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.mecha-chip:hover {
+  border-color: var(--accent);
+  background: rgba(27, 43, 78, 0.9);
+  color: var(--fg);
+}
+
+.mecha-chip.on {
+  border-color: rgba(94, 150, 255, 0.85);
+  background: rgba(52, 92, 196, 0.62);
+  color: #fff;
+}
+
+.mecha-chip.on::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8fe3ff;
+  box-shadow: 0 0 6px #6ec8ff;
+}
+
+.mecha-stage-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  text-align: center;
+  font-size: 11px;
+  color: rgba(188, 200, 224, 0.55);
+  pointer-events: none;
+  z-index: 2;
+  letter-spacing: 0.04em;
+}
+
+.mecha-stage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  background: rgba(7, 12, 24, 0.55);
+  backdrop-filter: blur(2px);
+  text-align: center;
+}
+
+.mecha-stage-overlay.error {
+  background: rgba(7, 12, 24, 0.78);
+}
+
+.mecha-overlay-title {
+  font-size: 14px;
+  font-weight: bold;
+  color: var(--fg);
+}
+
+.mecha-overlay-sub {
+  font-size: 12px;
+  color: var(--fg-muted);
+  max-width: 400px;
+  word-break: break-word;
+}
+
+.mecha-spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid rgba(110, 168, 255, 0.25);
+  border-top-color: var(--fg-accent);
+  animation: mecha-spin 0.85s linear infinite;
+}
+
+@keyframes mecha-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 窄屏：预览在上、信息在下 */
+@media (max-width: 960px) {
+  .panels--mecha {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "center"
+      "left";
+  }
+
+  .panels--mecha > .mecha-col-preview {
+    order: 1;
+    height: 66vh;
+    min-height: 0;
+  }
+
+  .panels--mecha > .mecha-col-preview .mecha-stage-wrap {
+    min-height: 0;
+  }
+
+  .panels--mecha > .mecha-col {
+    order: 2;
+  }
+}
+</style>

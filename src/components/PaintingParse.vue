@@ -20,7 +20,6 @@ import {
 } from '../stores/painting'
 import { show } from '../stores/toast'
 import { saveAsText } from '../utils/download'
-import { applyBlueprintText } from '../stores/blueprintImport'
 
 /** 当前生成模式是否已经有可导出的数据 */
 const canExport = computed(() => (
@@ -76,7 +75,8 @@ async function onDownloadBlueprint() {
 async function onViewInPreview() {
   try {
     const text = await exportPaintingBlueprint()
-    await applyBlueprintText(text)
+    const { applyBlueprint } = await import('../stores/blueprintImport')
+    await applyBlueprint(text)
   } catch (error) {
     show(`无法在预览中打开：\n${(error as Error).message}`)
   }

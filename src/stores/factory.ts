@@ -74,6 +74,8 @@ export const factory = reactive({
   selectedIndex: null as number | null,
   /** 当前蓝图对应的原文件句柄（File System Access API） */
   fileHandle: null as FileSystemFileHandle | null,
+  /** 没有文件句柄时的原文件名，用于显示和保存时的默认名 */
+  fileName: '',
   /** 原始蓝图字符串 */
   raw: '',
   /** 主体改过没有 */
@@ -236,10 +238,10 @@ function setBlueprint(parsed: Record<string, any> | null, raw = '') {
 /** 是否已经打开蓝图 */
 export const hasBlueprint = computed(() => !!factory.blueprint)
 
-/** 蓝图存放路径: 原文件名（句柄给的），没有句柄（粘贴导入）就是「导入的蓝图」 */
+/** 蓝图存放路径: 原文件名（句柄或 URL 加载给的），都没有（粘贴导入）就是「导入的蓝图」 */
 export const pathText = computed(() => {
   if (!hasBlueprint.value) return ''
-  return factory.fileHandle?.name || '导入的蓝图'
+  return factory.fileHandle?.name || factory.fileName || '导入的蓝图'
 })
 
 /** 包含的设施（建筑 + 地基） */
@@ -326,10 +328,16 @@ function setFileHandle(handle: FileSystemFileHandle | null) {
   factory.fileHandle = handle ? markRaw(handle) : null
 }
 
-/** 导入蓝图字符串；handle 是来源文件句柄（粘贴导入留空），解析失败就不动它 */
+/**
+ * 导入蓝图字符串；解析失败就不动它
+ * @param raw 蓝图字符串
+ * @param handle 来源文件句柄（粘贴导入留空）
+ * @param fileName 没有句柄时的文件名（URL 加载时由地址给出）
+ */
 export async function loadBlueprintText(
   raw: string,
   handle: FileSystemFileHandle | null = null,
+  fileName = '',
 ): Promise<{ ok: boolean, message: string }> {
   const value = (raw || '').trim()
   if (!value) return { ok: false, message: '蓝图内容是空的' }
@@ -339,7 +347,9 @@ export async function loadBlueprintText(
     const parsed = await parseBlueprintString(value)
     setBlueprint(parsed, value)
     setFileHandle(handle)
-    return { ok: true, message: handle ? `已打开蓝图：${handle.name}` : '已打开导入的蓝图' }
+    factory.fileName = handle ? '' : fileName
+    const name = handle?.name || fileName
+    return { ok: true, message: name ? `已打开蓝图：${name}` : '已打开导入的蓝图' }
   } catch (error) {
     return { ok: false, message: `无法解析蓝图：${(error as Error).message}` }
   } finally {
@@ -353,19 +363,22 @@ export async function loadBlueprintFile(
 ): Promise<{ ok: boolean, message: string }> {
   const handle = source instanceof File ? null : source
   let content: string
+  let fileName = ''
   try {
     const file = source instanceof File ? source : await source.getFile()
     content = await file.text()
+    fileName = file.name
   } catch {
     return { ok: false, message: '读取文件失败' }
   }
-  return loadBlueprintText(content, handle)
+  return loadBlueprintText(content, handle, handle ? '' : fileName)
 }
 
 /** 关闭蓝图: 清空当前蓝图与信息 */
 export function closeBlueprint() {
   factory.parsing = false
   setFileHandle(null)
+  factory.fileName = ''
   setBlueprint(null)
 }
 
@@ -598,9 +611,10 @@ export async function saveBlueprintFile(): Promise<{ ok: boolean, message: strin
   if (error) return { ok: false, message: error }
 
   const handle = factory.fileHandle
+  const suggestedName = handle?.name || factory.fileName || '蓝图.txt'
 
   const saved = await saveAsText(text, {
-    suggestedName: handle?.name || '蓝图.txt',
+    suggestedName,
     // 打开过文件就把对话框开在原文件所在目录（startIn 接受文件句柄）；没有就开在文档文件夹
     startIn: handle ?? 'documents',
     types: [{ description: '蓝图文件', accept: { 'text/plain': ['.txt'] } }],
@@ -622,4 +636,5 @@ function markSaved(handle: FileSystemFileHandle | null, text: string) {
   factory.raw = text
   factory.modified = false
   setFileHandle(handle)
+  if (handle) factory.fileName = ''
 }

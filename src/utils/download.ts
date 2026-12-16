@@ -29,6 +29,10 @@ export function downloadTxt(content: string, base: string = 'file'): void {
   saveBlob(blob, `${withTimestamp(base)}.txt`);
 }
 
+export function downloadBinary(data: ArrayBuffer, name: string): void {
+  saveBlob(new Blob([data], { type: 'application/octet-stream' }), name);
+}
+
 export type WellKnownDirectory =
   | 'desktop'
   | 'documents'
@@ -66,19 +70,22 @@ function withoutExtension(name: string): string {
   return name.replace(/\.[^./\\]+$/, '') || name;
 }
 
-/** 把文本写进文件句柄（必要时浏览器会弹一次授权） */
-async function writeText(handle: FileSystemFileHandle, content: string): Promise<void> {
+/** 把内容写进文件句柄（必要时浏览器会弹一次授权） */
+async function writeFile(handle: FileSystemFileHandle, content: string | ArrayBuffer): Promise<void> {
   const writable = await handle.createWritable();
   await writable.write(content);
   await writable.close();
 }
 
-/** 另存为 */
-export async function saveAsText(content: string, options: SaveAsOptions): Promise<SaveAsResult> {
+async function saveAs(
+  content: string | ArrayBuffer,
+  options: SaveAsOptions,
+  fallback: () => void,
+): Promise<SaveAsResult> {
   const pickSave = (window as any).showSaveFilePicker as SaveFilePicker | undefined;
 
   if (typeof pickSave !== 'function') {
-    downloadTxt(content, withoutExtension(options.suggestedName));
+    fallback();
     return { handle: null, canceled: false, error: '' };
   }
 
@@ -88,13 +95,23 @@ export async function saveAsText(content: string, options: SaveAsOptions): Promi
       startIn: options.startIn,
       types: options.types,
     });
-    await writeText(handle, content);
+    await writeFile(handle, content);
     return { handle, canceled: false, error: '' };
   } catch (error) {
     // 用户取消不算失败
     if ((error as Error)?.name === 'AbortError') return { handle: null, canceled: true, error: '' };
     return { handle: null, canceled: false, error: (error as Error).message };
   }
+}
+
+/** 另存为 */
+export function saveAsText(content: string, options: SaveAsOptions): Promise<SaveAsResult> {
+  return saveAs(content, options, () => downloadTxt(content, withoutExtension(options.suggestedName)));
+}
+
+/** 另存为二进制文件 */
+export function saveAsBinary(content: ArrayBuffer, options: SaveAsOptions): Promise<SaveAsResult> {
+  return saveAs(content, options, () => downloadBinary(content, options.suggestedName));
 }
 
 export function downloadCanvas(canvas: HTMLCanvasElement, base: string): Promise<void> {

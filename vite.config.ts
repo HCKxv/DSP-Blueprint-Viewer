@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,svg,png,json,bin}'],
+          globPatterns: ['**/*.{js,css,html,ico,svg,png,json,bin,mecha}'],
           globIgnores: ['changelog.json', 'footer-links.json'],
           // workbox 默认 2 MiB 上限。
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,

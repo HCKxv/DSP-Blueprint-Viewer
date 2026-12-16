@@ -1,4 +1,4 @@
-// URL 参数（?txt=...）蓝图加载器
+// URL 参数（?src= / 旧版 ?txt=）加载器
 
 const DEFAULT_WHITELIST = [
   'raw.githubusercontent.com/HCKxv/',
@@ -7,18 +7,21 @@ const DEFAULT_WHITELIST = [
 
 export interface UrlLoadCallbacks {
   onLoadStart?: () => void
-  onLoaded?: (text: string) => void
+  onLoaded?: (data: string | ArrayBuffer, label?: string) => void
   onError?: (e: Error) => void
 }
 
-/**
- * 去掉地址栏上的 ?txt= 参数（保留其他参数与 hash）
- * 蓝图只从 URL 读取一次，加载完成后参数无需再留在地址栏中
- */
-export function clearTxtParamFromUrl(): boolean {
+/** 去掉地址栏上的 ?src= / ?txt= 参数（保留其他参数与 hash） */
+export function clearUrlLoadParams(): boolean {
   const url = new URL(window.location.href)
-  if (!url.searchParams.has('txt')) return false
-  url.searchParams.delete('txt')
+  let changed = false
+  for (const name of ['src', 'txt']) {
+    if (url.searchParams.has(name)) {
+      url.searchParams.delete(name)
+      changed = true
+    }
+  }
+  if (!changed) return false
   try {
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
     return true
@@ -26,6 +29,25 @@ export function clearTxtParamFromUrl(): boolean {
     /* 特殊环境下 replaceState 不可用时忽略 */
     return false
   }
+}
+
+function fileNameFromUrl(url: URL): string {
+  const segment = url.pathname.split('/').filter(Boolean).pop()
+  if (!segment) return ''
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
+/** 按文件头判断是否为 .mecha 二进制（varint 长度 + "DSPMechaAppearance"） */
+function isMechaBuffer(buffer: ArrayBuffer): boolean {
+  const sigLength = 1 + 18
+  if (buffer.byteLength < sigLength) return false
+  const bytes = new Uint8Array(buffer, 0, sigLength)
+  if (bytes[0] !== 0x12) return false
+  return new TextDecoder().decode(bytes.subarray(1)) === 'DSPMechaAppearance'
 }
 
 const ensureSlash = (s: string): string => s.endsWith('/') ? s : `${s}/`
@@ -45,11 +67,11 @@ export async function loadBlueprintFromUrl({
   const params = new URLSearchParams(window.location.search)
 
   try {
-    const txtUrl = params.get('txt')
-    if (!txtUrl) return false
+    const source = params.get('src') || params.get('txt')
+    if (!source) return false
 
     onLoadStart?.()
-    const resolved = new URL(txtUrl, window.location.href)
+    const resolved = new URL(source, window.location.href)
     // const isSameOrigin = resolved.origin === window.location.origin
     // if (!isSameOrigin && !isUrlAllowed(resolved)) {
     //   throw new Error('未知的蓝图链接')
@@ -57,15 +79,19 @@ export async function loadBlueprintFromUrl({
 
     const response = await fetch(resolved.href)
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const text = await response.text()
 
-    onLoaded?.(text)
+    const buffer = await response.arrayBuffer()
+    const fileName = fileNameFromUrl(resolved)
+    if (isMechaBuffer(buffer)) {
+      onLoaded?.(buffer, fileName)
+    } else {
+      onLoaded?.(new TextDecoder().decode(buffer), fileName)
+    }
     return true
   } catch (e) {
     onError?.(e as Error)
     return false
   } finally {
-    // 无论成功、失败还是压根没带参数，都在这里丢掉 ?txt=
-    clearTxtParamFromUrl()
+    clearUrlLoadParams()
   }
 }

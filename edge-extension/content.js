@@ -102,7 +102,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   )
   const pageMessage = isReadyRequest
     ? { type: 'dsp-blueprint:request-ready' }
-    : { type: 'dsp-blueprint:load', text: message.text }
+    : { type: 'dsp-blueprint:load', data: message.text }
 
   window.postMessage(pageMessage, origin)
   response.then((data) => {

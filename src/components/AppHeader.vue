@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import ToolSlider from './ToolSlider.vue'
 import PwaStatus from './PwaStatus.vue'
 import ChangelogModal from './ChangelogModal.vue'
-import { TOOLS, activeTool } from '../stores/tool'
+import { TOOLS, activeTool, switchTool } from '../stores/tool'
 
 const showPwaStatus = import.meta.env.VITE_ENABLE_PWA === 'true'
 
@@ -21,10 +21,13 @@ const titleTool = computed(() => {
   return tool.title ?? tool.label
 })
 
-function onToolSelect(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
+function selectTool(value: string) {
   const found = TOOLS.find((t) => t.id === value)
-  if (found) activeTool.value = found.id
+  if (found) void switchTool(found.id)
+}
+
+function onToolSelect(event: Event) {
+  selectTool((event.target as HTMLSelectElement).value)
 }
 </script>
 
@@ -33,9 +36,10 @@ function onToolSelect(event: Event) {
     <span><img class="app-logo" :src="logo" /></span>
     <span>戴森球计划<span class="header-title-tool">·{{ titleTool }}</span></span>
     <ToolSlider
-      v-model="activeTool"
+      :model-value="activeTool"
       class="header-tool-switch"
       :items="toolItems"
+      @update:model-value="selectTool"
     />
     <select
       class="header-tool-select"
