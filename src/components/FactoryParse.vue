@@ -1,7 +1,42 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted } from 'vue'
 import FactoryInputInfo from './FactoryPanel/FactoryInputInfo.vue'
 import FactoryPreview from './FactoryPanel/FactoryPreview.vue'
 import OpenBlueprintModal from './FactoryPanel/OpenBlueprintModal.vue'
+import BlueprintLibraryModal from './FactoryPanel/BlueprintLibraryModal.vue'
+import { activeFactoryModal, toggleFactoryModal } from '../stores/factory'
+import { library } from '../stores/blueprintLibrary'
+
+/** 焦点在输入框 / 下拉框 / 可编辑区里时不响应快捷键 */
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  const tag = el?.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable === true
+}
+
+function onShortcutKeydown(e: KeyboardEvent): void {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+  if (isTypingTarget(e.target)) return
+
+  const modal = activeFactoryModal.value
+
+  // O：蓝图库开着时关闭，否则切到蓝图库
+  if (e.code === 'KeyO') {
+    e.preventDefault()
+    toggleFactoryModal('library')
+    return
+  }
+
+  // I：打开蓝图开着时关闭，否则切到打开蓝图
+  if (e.code === 'KeyI') {
+    if (modal === 'library' && (library.choosing || library.opening)) return
+    e.preventDefault()
+    toggleFactoryModal('open')
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onShortcutKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onShortcutKeydown))
 </script>
 
 <template>
@@ -15,6 +50,7 @@ import OpenBlueprintModal from './FactoryPanel/OpenBlueprintModal.vue'
   </div>
 
   <OpenBlueprintModal />
+  <BlueprintLibraryModal />
 </template>
 
 <style scoped>

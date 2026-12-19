@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 /**
  * 顶部工具切换（标题栏滑动按钮）
@@ -21,15 +21,8 @@ export const TOOLS: ToolItem[] = [
   { id: 'factory', label: '工厂预览', title: '蓝图预览' },
   { id: 'preview', label: '球体预览', title: '蓝图预览' },
   { id: 'paint', label: '彩绘生成' },
+  { id: 'mecha', label: '机甲蓝图' },
 ]
-
-export const experimentalFeatures = new URLSearchParams(window.location.search).get('mode') === 'exp'
-
-if (experimentalFeatures) {
-  TOOLS.push(
-    { id: 'mecha', label: '机甲蓝图' }
-  )
-}
 
 const TOOL_KEY = 'dyson-preview-tool'
 
@@ -58,33 +51,11 @@ watch(activeToolRef, (v) => {
   }
 })
 
-/** 工具视图的异步组件加载器 */
-const viewLoaders: Partial<Record<ToolId, () => Promise<unknown>>> = {}
-
-/** 登记工具视图加载器 */
-export function registerToolViewLoaders(loaders: Partial<Record<ToolId, () => Promise<unknown>>>) {
-  Object.assign(viewLoaders, loaders)
+/** 切换工具 */
+export function switchTool(value: string): void {
+  if (value === activeToolRef.value) return
+  const found = TOOLS.find((t) => t.id === value)
+  if (found) activeToolRef.value = found.id
 }
 
-/** 等浏览器完成一帧绘制（双 rAF） */
-function waitForPaint(): Promise<void> {
-  // 页面不可见时 rAF 不触发
-  if (document.visibilityState === 'hidden') return Promise.resolve()
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-  })
-}
-
-/** 切换工具并等界面绘制出来 */
-export async function switchTool(tool: ToolId): Promise<void> {
-  if (activeToolRef.value === tool) return
-  activeToolRef.value = tool
-  // 等视图组件代码就绪
-  try {
-    await viewLoaders[tool]?.()
-  } catch {
-    /* 由异步组件自身处理 */
-  }
-  await nextTick()
-  await waitForPaint()
-}
+export const experimentalFeatures = new URLSearchParams(window.location.search).get('mode') === 'exp'

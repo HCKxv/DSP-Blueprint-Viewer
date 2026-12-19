@@ -8,16 +8,16 @@ const collapsed = ref(false)
 </script>
 
 <template>
-  <div class="paint-section">
-    <div class="paint-section-header" :class="{ collapsed }" @click="collapsed = !collapsed">
+  <div class="panel-section">
+    <div class="panel-section-header" :class="{ collapsed }" @click="collapsed = !collapsed">
       <span class="arrow">▼</span>
-      <span class="paint-section-title">{{ title }}</span>
+      <span class="panel-section-title">{{ title }}</span>
       <!-- 卡片级操作: 放在标题栏右侧，点击不触发折叠 -->
-      <span v-if="$slots.extra" class="paint-section-extra" @click.stop>
+      <span v-if="$slots.extra" class="panel-section-extra" @click.stop>
         <slot name="extra" />
       </span>
     </div>
-    <div class="paint-section-body" :class="{ collapsed }">
+    <div class="panel-section-body" :class="{ collapsed }">
       <slot />
     </div>
   </div>
@@ -27,7 +27,7 @@ const collapsed = ref(false)
 /* 折叠分组（.arrow 见 styles/shared.css）
    注意: 收起态只写在 body 上 —— 顶栏也带 .collapsed（用来转箭头），
    把它做成全局的 .collapsed { display: none } 会把标题栏一起藏掉，卡片就展不开了 */
-.paint-section {
+.panel-section {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
@@ -37,7 +37,7 @@ const collapsed = ref(false)
   flex-shrink: 0;
 }
 
-.paint-section-header {
+.panel-section-header {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -49,19 +49,19 @@ const collapsed = ref(false)
   user-select: none;
 }
 
-.paint-section-header:hover {
+.panel-section-header:hover {
   background: var(--state-hover);
   color: var(--fg);
 }
 
-.paint-section-title {
+.panel-section-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.paint-section-extra {
+.panel-section-extra {
   margin-left: auto;
   display: flex;
   align-items: center;
@@ -69,11 +69,11 @@ const collapsed = ref(false)
   cursor: default;
 }
 
-.paint-section-extra .btn-sm {
+.panel-section-extra .btn-sm {
   font-weight: normal;
 }
 
-.paint-section-body {
+.panel-section-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -81,12 +81,12 @@ const collapsed = ref(false)
   min-width: 0;
 }
 
-.paint-section-body.collapsed {
+.panel-section-body.collapsed {
   display: none;
 }
 
 /* 让参数面板里的分组直接参与本体排布，分组分隔线才连续 */
-.paint-section-body > .paint-projection {
+.panel-section-body > .paint-projection {
   display: contents;
 }
 </style>

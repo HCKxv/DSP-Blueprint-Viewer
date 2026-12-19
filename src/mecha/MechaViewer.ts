@@ -8,13 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import type { MechaBlueprint } from './mechaParser'
 import { computeVoxelMesh } from './voxel'
 import type { BoneMeta, MechaAssets, PartMeta, RigData, RigMeshMeta } from './mechaAssets'
-import {
-  VOXEL_MATERIAL_TEX,
-  getVoxelTextures,
-  getVoxelTexturesOrDefault,
-  loadVoxelTextures,
-  type VoxelTextureSet,
-} from './mechaAssets'
+import { VOXEL_MATERIAL_TEX, getVoxelTextures } from './mechaAssets'
 
 function srgbColor(c: number[] | undefined, fallback = '#808080'): THREE.Color {
   if (!c) return new THREE.Color(fallback)
@@ -39,34 +33,6 @@ function trsMatrix(pos: ArrayLike<number>, quat: ArrayLike<number> | null, scale
     : new THREE.Quaternion()
   const s = new THREE.Vector3(scale[0], scale[1], scale[2])
   return new THREE.Matrix4().compose(p, q, s)
-}
-
-/** 与 .mecha-stage-wrap 一致的径向渐变背景 */
-function createStageBackground(): THREE.CanvasTexture {
-  const size = 512
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')!
-  const cx = size * 0.5
-  const cy = size * 0.66
-  const rx = size * 0.9
-  const ry = size * 0.7
-  ctx.save()
-  ctx.translate(0, cy)
-  ctx.scale(1, ry / rx)
-  ctx.translate(0, -cy)
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx)
-  g.addColorStop(0, '#1a3159')
-  g.addColorStop(0.38, '#10203c')
-  g.addColorStop(0.7, '#0a1223')
-  g.addColorStop(1, '#060a14')
-  ctx.fillStyle = g
-  ctx.fillRect(0, -size * 2, size, size * 5)
-  ctx.restore()
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.colorSpace = THREE.SRGBColorSpace
-  return tex
 }
 
 /** 金属反射用的高对比灯箱环境 */
@@ -102,6 +68,19 @@ function createMechaEnvScene(): THREE.Scene {
   return scene
 }
 
+/** 释放对象树中的几何体与材质（用于一次性环境场景） */
+function disposeObjectResources(root: THREE.Object3D) {
+  root.traverse((object) => {
+    const mesh = object as THREE.Mesh
+    if (!mesh.isMesh) return
+    mesh.geometry.dispose()
+    const material = mesh.material
+    if (Array.isArray(material)) material.forEach((m) => m.dispose())
+    else material?.dispose()
+  })
+}
+
+const STAGE_SKY_COLOR = 0x060a14
 const STAGE_GROUND_COLOR = 0x2e333c
 const STAGE_GRID_LINE_COLOR = 0x6b7c96
 const STAGE_GRID_STEP = 0.5
@@ -280,7 +259,8 @@ export class MechaViewer {
   private composer: EffectComposer
   private bloomPass: UnrealBloomPass
   private gradingPass: ShaderPass
-  private stageBg: THREE.Texture
+  private outputPass: OutputPass
+  private stageDisposables: Array<{ dispose(): void }> = []
   private pmrem: THREE.PMREMGenerator
   private envRT: THREE.WebGLRenderTarget | null = null
   private resizeObserver: ResizeObserver | null = null
@@ -288,6 +268,7 @@ export class MechaViewer {
   private disposed = false
   private assets: MechaAssets | null = null
   private whiteTexture: THREE.DataTexture
+  private readonly placeholderMaterial = new THREE.MeshBasicMaterial()
   private keyLight: THREE.DirectionalLight | null = null
   private readonly lightFwd = new THREE.Vector3()
   private readonly lightRight = new THREE.Vector3()
@@ -380,9 +361,7 @@ export class MechaViewer {
     this.whiteTexture.needsUpdate = true
 
     this.scene = new THREE.Scene()
-    const stageBg = createStageBackground()
-    this.stageBg = stageBg
-    this.scene.background = stageBg
+    this.scene.background = new THREE.Color(STAGE_SKY_COLOR)
     this.camera = new THREE.PerspectiveCamera(36, 1, 0.05, 9000)
     const initialOffset = this.defaultCamPos.clone().sub(this.defaultTarget)
     this.camDist = this.camDistWanted = initialOffset.length()
@@ -402,6 +381,7 @@ export class MechaViewer {
     this.pmrem = new THREE.PMREMGenerator(this.renderer)
     const envScene = createMechaEnvScene()
     this.envRT = this.pmrem.fromScene(envScene, 0.03)
+    disposeObjectResources(envScene)
     this.scene.environment = this.envRT.texture
     this.scene.environmentIntensity = 0.34
 
@@ -458,7 +438,8 @@ export class MechaViewer {
     this.gradingPass.uniforms.saturation.value = PPS_GRADE_SATURATION
     this.gradingPass.uniforms.contrast.value = PPS_GRADE_CONTRAST
     this.composer.addPass(this.gradingPass)
-    this.composer.addPass(new OutputPass())
+    this.outputPass = new OutputPass()
+    this.composer.addPass(this.outputPass)
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(container)
@@ -530,19 +511,20 @@ export class MechaViewer {
       `,
     })
     // 细分降低投影精度抖动
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(STAGE_FLOOR_SIZE, STAGE_FLOOR_SIZE, 128, 128), floorMat)
+    const floorGeo = new THREE.PlaneGeometry(STAGE_FLOOR_SIZE, STAGE_FLOOR_SIZE, 128, 128)
+    const floor = new THREE.Mesh(floorGeo, floorMat)
     floor.rotation.x = -Math.PI / 2
     this.scene.add(floor)
 
     // 阴影承接面
-    const shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(10, 10),
-      new THREE.ShadowMaterial({ color: 0x02040a, opacity: 0.5, depthWrite: false }),
-    )
+    const shadowGeo = new THREE.PlaneGeometry(10, 10)
+    const shadowMat = new THREE.ShadowMaterial({ color: 0x02040a, opacity: 0.5, depthWrite: false })
+    const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat)
     shadowPlane.rotation.x = -Math.PI / 2
     shadowPlane.position.y = 0.001
     shadowPlane.receiveShadow = true
     this.scene.add(shadowPlane)
+    this.stageDisposables.push(floorGeo, floorMat, shadowGeo, shadowMat)
   }
 
   private bindCameraInput() {
@@ -816,6 +798,7 @@ export class MechaViewer {
     }
     this.setupRig(assets)
     const model = assets.model
+    const rig = assets.rig
     for (const part of model.parts) {
       const group = new THREE.Group()
       group.visible = false
@@ -827,14 +810,8 @@ export class MechaViewer {
         geom: THREE.BufferGeometry,
         renderOrder: number,
       ) => {
-        let mesh: THREE.Mesh
-        if (this.rigSkeleton) {
-          const skinned = new THREE.SkinnedMesh(geom, new THREE.MeshBasicMaterial())
-          skinned.bind(this.rigSkeleton, this.rigBindIdentity)
-          mesh = skinned
-        } else {
-          mesh = new THREE.Mesh(geom)
-        }
+        const mesh = new THREE.SkinnedMesh(geom, this.placeholderMaterial)
+        mesh.bind(this.rigSkeleton!, this.rigBindIdentity)
         mesh.visible = true
         mesh.castShadow = true
         mesh.receiveShadow = false
@@ -847,23 +824,16 @@ export class MechaViewer {
         this.partGeoms.push(geom)
       }
 
-      if (this.rig) {
-        const mainMesh = this.rig.meshes[`${part.partId}:0`]
-        if (mainMesh) {
-          addRenderer(part.materialIndex, this.buildSkinnedGeometry(mainMesh, assets.rigBin), part.materialIndex >= 2 ? 1 : 0)
-        }
-        const extras = part.extraRenderers ?? []
-        for (let i = 0; i < extras.length; i++) {
-          const extraMeta = this.rig.meshes[`${part.partId}:${i + 1}`]
-          if (!extraMeta) continue
-          const extra = extras[i]
-          addRenderer(extra.materialIndex, this.buildSkinnedGeometry(extraMeta, assets.rigBin), extra.materialIndex >= 2 ? 1 : 0)
-        }
-      } else {
-        addRenderer(part.materialIndex, this.buildGeometry(part.offsets, part.vertexCount, part.indexCount, assets.partsBin), part.materialIndex >= 2 ? 1 : 0)
-        for (const extra of part.extraRenderers ?? []) {
-          addRenderer(extra.materialIndex, this.buildGeometry(extra.offsets, extra.vertexCount, extra.indexCount, assets.partsBin), extra.materialIndex >= 2 ? 1 : 0)
-        }
+      const mainMesh = rig.meshes[`${part.partId}:0`]
+      if (mainMesh) {
+        addRenderer(part.materialIndex, this.buildSkinnedGeometry(mainMesh, assets.rigBin), part.materialIndex >= 2 ? 1 : 0)
+      }
+      const extras = part.extraRenderers ?? []
+      for (let i = 0; i < extras.length; i++) {
+        const extraMeta = rig.meshes[`${part.partId}:${i + 1}`]
+        if (!extraMeta) continue
+        const extra = extras[i]
+        addRenderer(extra.materialIndex, this.buildSkinnedGeometry(extraMeta, assets.rigBin), extra.materialIndex >= 2 ? 1 : 0)
       }
 
       this.originalGroup.add(group)
@@ -882,7 +852,6 @@ export class MechaViewer {
 
   private setupRig(assets: MechaAssets) {
     const rig = assets.rig
-    if (!rig) return
     this.rig = rig
     this.rigBones = rig.bones.map(() => {
       const bone = new THREE.Bone()
@@ -1041,26 +1010,6 @@ export class MechaViewer {
   }
 
   private assetBoneById: Map<number, BoneMeta> | null = null
-
-  private buildGeometry(
-    offsets: { pos: number; nrm: number; uv: number; idx: number },
-    vc: number,
-    ic: number,
-    bin: ArrayBuffer,
-  ): THREE.BufferGeometry {
-    const geom = new THREE.BufferGeometry()
-    const pos = new Float32Array(bin, offsets.pos, vc * 3)
-    const nrm = new Float32Array(bin, offsets.nrm, vc * 3)
-    const uv = new Float32Array(bin, offsets.uv, vc * 2)
-    const idx = new Uint32Array(bin, offsets.idx, ic)
-    geom.setAttribute('position', new THREE.BufferAttribute(pos.slice(), 3))
-    geom.setAttribute('normal', new THREE.BufferAttribute(nrm.slice(), 3))
-    geom.setAttribute('uv', new THREE.BufferAttribute(uv.slice(), 2))
-    geom.setIndex(new THREE.BufferAttribute(idx.slice(), 1))
-    geom.computeBoundingSphere()
-    geom.computeBoundingBox()
-    return geom
-  }
 
   /**
    * 向 MeshStandardMaterial 注入调色板与倍率：
@@ -1281,6 +1230,7 @@ export class MechaViewer {
   /**
    * 体素材质：按涂装遮罩混合主体/涂装贴图与金属度、光滑度、法线，玻璃输出透明度，
    * 自发光取 C2 × emissionMult，UV 按 tileSize 缩放。
+   * 贴图从 mechaAssets 缓存读取（须已加载完成）。
    */
   private buildVoxelMaterials(bp: MechaBlueprint, assets: MechaAssets): VoxelPaletteMaterial[] {
     const out: VoxelPaletteMaterial[] = []
@@ -1293,6 +1243,8 @@ export class MechaViewer {
       const proto = Math.abs(rawProto) % matCount
       const cfgMat = assets.armor.materials[proto] ?? assets.armor.materials[0]
       const meta = VOXEL_MATERIAL_TEX.find((m) => m.protoId === proto) ?? VOXEL_MATERIAL_TEX[0]
+      const texSet = getVoxelTextures(proto)
+      if (!texSet) throw new Error(`体素材质贴图未加载：protoId ${proto}`)
       // 先用配置默认色填充，再由蓝图颜色覆盖
       const rawColors = bm?.colors ?? []
       const colors = cfgMat.colors.map((fallback, i) => rawColors[i] ?? fallback)
@@ -1307,7 +1259,6 @@ export class MechaViewer {
       const c2 = srgbColor(c2Raw)
       const glass = meta.glass
       const glow = c2a > 0.001 && (c2.r + c2.g + c2.b) > 0.001
-      const texSet = getVoxelTexturesOrDefault(proto)
       const c2Max = Math.max(c2.r, c2.g, c2.b)
       const rawEmissionPeak = c2Max * c2a * meta.emissionMult * VOXEL_EMISSIVE_SCALE
       const glowBoost = glow
@@ -1464,18 +1415,8 @@ export class MechaViewer {
       }
       mat.customProgramCacheKey = () => 'mecha-voxel-pbr-v2'
 
-      if (!getVoxelTextures(proto)) {
-        loadVoxelTextures(proto).then((set) => {
-          if (this.disposed) return
-          for (const t of [set.main, set.normal, set.ms, set.paint, set.paintNormal]) t.anisotropy = maxAniso
-          uniforms.uVoxMain.value = set.main
-          uniforms.uVoxPaint.value = set.paint
-          uniforms.uVoxMS.value = set.ms
-          uniforms.uVoxNormal.value = set.normal
-          uniforms.uVoxPaintNormal.value = set.paintNormal
-        })
-      } else {
-        for (const t of [texSet.main, texSet.normal, texSet.ms, texSet.paint, texSet.paintNormal]) t.anisotropy = maxAniso
+      for (const t of [texSet.main, texSet.normal, texSet.ms, texSet.paint, texSet.paintNormal]) {
+        t.anisotropy = maxAniso
       }
 
       out.push({ material: mat, color: c0, transparent: glass, glow })
@@ -1501,7 +1442,7 @@ export class MechaViewer {
     this.partMats = []
   }
 
-  /** 加载机甲蓝图：更新部件材质/显隐并重建体素装甲 */
+  /** 加载机甲蓝图：更新部件材质/显隐并重建体素装甲（体素材质贴图须已加载并缓存在 mechaAssets） */
   setBlueprint(bp: MechaBlueprint) {
     const assets = this.assets
     if (!assets) return
@@ -1527,6 +1468,7 @@ export class MechaViewer {
 
     // 体素装甲
     this.clearVoxelArmor()
+    if (!bp.bones.some((bone) => bone.voxelCount > 0)) return
     this.voxelMats = this.buildVoxelMaterials(bp, assets)
     const boneById = this.assetBoneById
     if (!boneById) return
@@ -1644,11 +1586,17 @@ export class MechaViewer {
     this.rigClipTracks.clear()
     this.rigAnchors = []
     this.boneMatrixCache.clear()
+    this.placeholderMaterial.dispose()
     this.whiteTexture.dispose()
-    if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose()
+    for (const d of this.stageDisposables) d.dispose()
+    this.stageDisposables = []
     // 贴图为全局缓存，不随实例销毁
+    // EffectComposer.dispose 不释放各 pass 自身的资源
+    this.bloomPass.dispose()
+    this.gradingPass.dispose()
+    this.outputPass.dispose()
     this.envRT?.dispose()
-    this.composer?.dispose()
+    this.composer.dispose()
     this.pmrem.dispose()
     this.unbindCameraInput()
     this.renderer.dispose()

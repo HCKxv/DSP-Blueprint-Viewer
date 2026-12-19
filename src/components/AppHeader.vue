@@ -5,8 +5,6 @@ import PwaStatus from './PwaStatus.vue'
 import ChangelogModal from './ChangelogModal.vue'
 import { TOOLS, activeTool, switchTool } from '../stores/tool'
 
-const showPwaStatus = import.meta.env.VITE_ENABLE_PWA === 'true'
-
 const version = import.meta.env.VITE_APP_VERSION || '0.0'
 const changelogModal = ref<InstanceType<typeof ChangelogModal> | null>(null)
 
@@ -21,13 +19,8 @@ const titleTool = computed(() => {
   return tool.title ?? tool.label
 })
 
-function selectTool(value: string) {
-  const found = TOOLS.find((t) => t.id === value)
-  if (found) void switchTool(found.id)
-}
-
 function onToolSelect(event: Event) {
-  selectTool((event.target as HTMLSelectElement).value)
+  switchTool((event.target as HTMLSelectElement).value)
 }
 </script>
 
@@ -39,7 +32,7 @@ function onToolSelect(event: Event) {
       :model-value="activeTool"
       class="header-tool-switch"
       :items="toolItems"
-      @update:model-value="selectTool"
+      @update:model-value="switchTool"
     />
     <select
       class="header-tool-select"
@@ -60,8 +53,8 @@ function onToolSelect(event: Event) {
       >
         V{{ version }}
       </button>
-      <PwaStatus v-if="showPwaStatus" />
-      <a class="header-author" href="https://github.com/HCKxv/DSP-Blueprint-Viewer" target="_blank">by.氢碳钾xv</a>
+      <PwaStatus />
+      <a class="header-author" href="https://github.com/HCKxv/DSP-Blueprint-Viewer" title="查看GitHub" target="_blank">by.氢碳钾xv</a>
     </span>
   </div>
   <ChangelogModal ref="changelogModal" />

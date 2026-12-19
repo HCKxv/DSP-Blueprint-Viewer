@@ -429,4 +429,25 @@ async function parseBlueprintString(blueprintString) {
   };
 }
 
-export { parseBlueprintString };
+/**
+ * 只解析工厂蓝图头部（不校验签名、不解压主体）
+ * @param {string} blueprintString
+ * @returns {object} 与 parseBlueprintString 的 header 结构一致
+ */
+function parseBlueprintHeader(blueprintString) {
+  if (typeof blueprintString !== 'string') {
+    throw new TypeError('blueprintString must be a string');
+  }
+  const value = blueprintString.trim().replace(/^\uFEFF/, ''); // 去除首尾空白与 UTF-8 BOM
+  if (!value.startsWith(BLUEPRINT_PREFIX)) {
+    throw new Error(`蓝图格式错误: 必须以 ${BLUEPRINT_PREFIX} 开头`);
+  }
+  const rawBody = value.slice(BLUEPRINT_PREFIX.length);
+  const quote = rawBody.indexOf('"');
+  if (quote < 0) {
+    throw new Error('蓝图格式错误: 未找到头部结束引号');
+  }
+  return parseHeader(rawBody.slice(0, quote));
+}
+
+export { parseBlueprintString, parseBlueprintHeader };

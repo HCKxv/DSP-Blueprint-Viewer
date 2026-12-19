@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -13,6 +13,24 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   close: []
 }>()
+
+/** Esc 关闭弹窗（弹窗打开期间才监听） */
+function onKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  e.preventDefault()
+  emit('close')
+}
+
+watch(
+  () => props.open,
+  (open) => {
+    if (open) window.addEventListener('keydown', onKeydown)
+    else window.removeEventListener('keydown', onKeydown)
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 const boxStyle = computed(() => {
   const width = props.width
@@ -28,7 +46,7 @@ const boxStyle = computed(() => {
     <div class="modal-backdrop" @click="emit('close')"></div>
     <div class="modal-box" :style="boxStyle">
       <div class="modal-header">
-        <span>{{ title }}</span>
+        <span class="modal-title">{{ title }}</span>
         <button class="modal-close" @click="emit('close')">✕</button>
       </div>
       <div class="modal-body scroll-y">

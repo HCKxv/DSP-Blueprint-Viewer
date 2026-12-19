@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import FactoryInfo from './FactoryInfo.vue'
 import FactorySelection from './FactorySelection.vue'
 import FactoryStats from './FactoryStats.vue'
@@ -10,13 +11,32 @@ import {
   factoryView,
   hasBlueprint,
   hasChanges,
-  openBlueprintModal,
   closeBlueprint,
   copyBlueprint,
   revertBlueprint,
   saveBlueprintFile,
+  openFactoryModal,
 } from '../../stores/factory'
 import { show } from '../../stores/toast'
+
+/** 电脑端（鼠标/触控板）才显示「蓝图库」按钮；触屏设备隐藏 */
+const isDesktop = ref(true)
+let coarsePointerMq: MediaQueryList | null = null
+
+function onCoarsePointerChange(e: MediaQueryListEvent) {
+  isDesktop.value = !e.matches
+}
+
+onMounted(() => {
+  coarsePointerMq = window.matchMedia('(hover: none), (pointer: coarse)')
+  isDesktop.value = !coarsePointerMq.matches
+  coarsePointerMq.addEventListener('change', onCoarsePointerChange)
+})
+
+onBeforeUnmount(() => {
+  coarsePointerMq?.removeEventListener('change', onCoarsePointerChange)
+  coarsePointerMq = null
+})
 
 /** 五档的图标在模板里，这里只要 value 与 label */
 const viewItems = [
@@ -57,14 +77,15 @@ async function onSave() {
       class="btn-sm"
       type="button"
       :disabled="factory.parsing"
-      @click="openBlueprintModal()"
+      @click="openFactoryModal('open')"
     >打开蓝图</button>
     <button
+      v-if="isDesktop"
       class="btn-sm btn-ghost"
       type="button"
-      :disabled="!hasBlueprint || factory.parsing"
-      @click="onClose"
-    >关闭蓝图</button>
+      :disabled="factory.parsing"
+      @click="openFactoryModal('library')"
+    >蓝图库</button>
 
     <!-- 五档滑块: 信息 / 详情 / 统计 / 批量编辑 / 设置 -->
     <ToolSlider
@@ -116,8 +137,14 @@ async function onSave() {
     <FactoryInfo v-else />
   </div>
 
-  <!-- 复制/保存/还原 -->
+  <!-- 关闭/还原/复制/保存 -->
   <div class="factory-footer">
+    <button
+      class="btn-sm btn-ghost"
+      type="button"
+      :disabled="!hasBlueprint || factory.parsing"
+      @click="onClose"
+    >关闭蓝图</button>
     <button
       class="btn-sm btn-ghost factory-revert"
       type="button"

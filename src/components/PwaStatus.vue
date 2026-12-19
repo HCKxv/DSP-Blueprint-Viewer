@@ -1,28 +1,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { canReload, phase, reload, type PwaPhase } from '../stores/pwaStatus'
+import { phase, type PwaPhase } from '../stores/pwaStatus'
 
-/** 状态文案 */
 const LABELS: Record<PwaPhase, string> = {
   unsupported: 'PWA 未启用',
-  installing: '下载中…',
+  caching: '缓存中…',
   ready: '离线可用',
+  updating: '更新中…',
   updated: '新版本就绪',
 }
 
 const label = computed(() => LABELS[phase.value])
 
-/** 不可点击状态里的补充说明 */
 const TITLES: Partial<Record<PwaPhase, string>> = {
-  installing: '正在后台下载新版本，完成后刷新即可启用',
+  caching: '正在缓存离线资源，完成后即可离线使用',
+  updating: '正在后台下载新版本，完成后刷新即可启用',
 }
 
 const title = computed(() => TITLES[phase.value])
+const reload = () => window.location.reload()
 </script>
 
 <template>
   <button
-    v-if="canReload"
+    v-if="phase === 'updated'"
     type="button"
     class="pwa-status"
     :class="`pwa-${phase}`"
@@ -74,19 +75,17 @@ button.pwa-status:hover {
   box-shadow: 0 0 6px var(--fg-muted);
 }
 
-/* 新版本下载中 */
-.pwa-installing .pwa-dot {
+.pwa-caching .pwa-dot,
+.pwa-updating .pwa-dot {
   background: var(--warn);
   box-shadow: 0 0 6px var(--warn);
 }
 
-/* 已接管，离线可用 */
 .pwa-ready .pwa-dot {
   background: var(--ok);
   box-shadow: 0 0 6px var(--ok);
 }
 
-/* 新版本就绪（可点击刷新） */
 .pwa-updated .pwa-dot {
   background: var(--fg-accent);
   box-shadow: 0 0 6px var(--fg-accent);

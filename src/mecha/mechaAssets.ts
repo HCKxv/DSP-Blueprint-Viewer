@@ -1,11 +1,10 @@
-/** 机甲预览静态资源 */
+/** 机甲预览的 3D 资源（经 IndexedDB 缓存）；model/armor 基础数据随工具打包，不走 IndexedDB */
 import * as THREE from 'three'
 import modelJson from '../assets/mecha/model.json'
-import rigJson from '../assets/mecha/rig.json'
 import armorJson from '../assets/mecha/armor.json'
-import voxelShapeJson from '../assets/mecha/voxelshape.json'
-import voxtexJson from '../assets/mecha/voxtex.json'
-import partsBinUrl from '../assets/mecha/parts.bin?url'
+import rigUrl from '../assets/mecha/rig.json?url'
+import voxelShapeUrl from '../assets/mecha/voxelshape.json?url'
+import voxtexUrl from '../assets/mecha/voxtex.json?url'
 import rigBinUrl from '../assets/mecha/rig.bin?url'
 import texArmorA from '../assets/mecha/tex/armor-a.png?url'
 import texArmorChannel from '../assets/mecha/tex/armor-channel.png?url'
@@ -21,6 +20,8 @@ import sampleIcarusIUrl from '../assets/mecha/samples/Icarus-I.mecha?url'
 import sampleIcarusIIUrl from '../assets/mecha/samples/Icarus-II.mecha?url'
 import sampleIcarusIIIUrl from '../assets/mecha/samples/Icarus-III.mecha?url'
 import type { VoxelShapeTable } from './voxel'
+import type { MechaBlueprint } from './mechaParser'
+import { loadMechaAssetBuffer } from './mechaAssetStore'
 
 export interface PartRendererMeta {
   materialIndex: number
@@ -110,6 +111,13 @@ export interface ArmorConfig {
   properties: { x: number; y: number }[]
 }
 
+/** 机甲基础数据 */
+export const MECHA_MODEL: ModelData = modelJson as unknown as ModelData
+/** 装甲材质配置与部件停用修正 */
+export const MECHA_ARMOR: ArmorConfig = armorJson as unknown as ArmorConfig
+/** 默认部件 ID 列表（蓝图显隐计算用） */
+export const MECHA_PART_IDS: number[] = MECHA_MODEL.parts.map((p) => p.partId)
+
 export const TEXTURE_NAMES = [
   'armor-a',
   'armor-channel',
@@ -149,52 +157,87 @@ export interface MechaAssets {
   rig: RigData
   armor: ArmorConfig
   shapes: VoxelShapeTable
-  partsBin: ArrayBuffer
   rigBin: ArrayBuffer
   textures: Record<TextureName, THREE.Texture>
 }
 
 let assetsPromise: Promise<MechaAssets> | null = null
+const textDecoder = new TextDecoder()
 
-async function fetchBinary(url: string, label: string): Promise<ArrayBuffer> {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`资源加载失败：${label}（${res.status}）`)
-  return await res.arrayBuffer()
+function parseJsonAsset<T>(buffer: ArrayBuffer, label: string): T {
+  try {
+    return JSON.parse(textDecoder.decode(buffer)) as T
+  } catch {
+    throw new Error(`资源解析失败：${label}`)
+  }
 }
 
-function loadTexture(name: TextureName): Promise<THREE.Texture> {
+function bufferToTexture(
+  buffer: ArrayBuffer,
+  name: string,
+  configure: (tex: THREE.Texture) => void,
+): Promise<THREE.Texture> {
+  const blobUrl = URL.createObjectURL(new Blob([buffer], { type: 'image/png' }))
   const loader = new THREE.TextureLoader()
   return new Promise((resolve, reject) => {
     loader.load(
-      TEXTURE_URLS[name],
+      blobUrl,
       (tex) => {
-        tex.colorSpace = isColorTexture(name) ? THREE.SRGBColorSpace : THREE.NoColorSpace
-        tex.anisotropy = 8
-        tex.wrapS = THREE.RepeatWrapping
-        tex.wrapT = THREE.RepeatWrapping
+        URL.revokeObjectURL(blobUrl)
+        configure(tex)
         resolve(tex)
       },
       undefined,
-      () => reject(new Error(`贴图加载失败：${name}`)),
+      () => {
+        URL.revokeObjectURL(blobUrl)
+        reject(new Error(`贴图加载失败：${name}`))
+      },
     )
   })
 }
 
-/** 加载机甲静态资源（只加载一次，全局缓存） */
+function loadTexture(name: TextureName): Promise<THREE.Texture> {
+  return loadMechaAssetBuffer(`tex/${name}.png`, TEXTURE_URLS[name], 'image/png', `${name}.png`).then(
+    (buffer) =>
+      bufferToTexture(buffer, name, (tex) => {
+        tex.colorSpace = isColorTexture(name) ? THREE.SRGBColorSpace : THREE.NoColorSpace
+        tex.anisotropy = 8
+        tex.wrapS = THREE.RepeatWrapping
+        tex.wrapT = THREE.RepeatWrapping
+      }),
+  )
+}
+
+/** 加载 3D 预览所需的静态资源（优先读 IndexedDB 缓存，只加载一次） */
 export function loadMechaAssets(): Promise<MechaAssets> {
   if (!assetsPromise) {
     assetsPromise = (async () => {
-      const [partsBin, rigBin, texEntries] = await Promise.all([
-        fetchBinary(partsBinUrl, 'parts.bin'),
-        fetchBinary(rigBinUrl, 'rig.bin'),
+      const [
+        rigBuf,
+        shapesBuf,
+        voxtexBuf,
+        rigBin,
+        texEntries,
+      ] = await Promise.all([
+        loadMechaAssetBuffer('rig.json', rigUrl, 'application/json'),
+        loadMechaAssetBuffer('voxelshape.json', voxelShapeUrl, 'application/json'),
+        loadMechaAssetBuffer('voxtex.json', voxtexUrl, 'application/json'),
+        loadMechaAssetBuffer('rig.bin', rigBinUrl, 'application/octet-stream'),
         Promise.all(TEXTURE_NAMES.map(async (n) => [n, await loadTexture(n)] as const)),
       ])
       const textures = Object.fromEntries(texEntries) as Record<TextureName, THREE.Texture>
-      const model = modelJson as unknown as ModelData
-      const rig = rigJson as unknown as RigData
-      const armor = armorJson as unknown as ArmorConfig
-      const shapes = voxelShapeJson as unknown as VoxelShapeTable
-      return { model, rig, armor, shapes, partsBin, rigBin, textures }
+      const rig = parseJsonAsset<RigData>(rigBuf, 'rig.json')
+      const shapes = parseJsonAsset<VoxelShapeTable>(shapesBuf, 'voxelshape.json')
+      const voxtex = parseJsonAsset<VoxelMaterialTexMeta[]>(voxtexBuf, 'voxtex.json')
+      VOXEL_MATERIAL_TEX.splice(0, VOXEL_MATERIAL_TEX.length, ...voxtex)
+      return {
+        model: MECHA_MODEL,
+        armor: MECHA_ARMOR,
+        rig,
+        shapes,
+        rigBin,
+        textures,
+      }
     })()
     // 失败后允许重试
     assetsPromise.catch(() => { assetsPromise = null })
@@ -209,11 +252,16 @@ export const SAMPLE_MECHAS = [
   { file: 'Icarus-III', label: 'Icarus III', url: sampleIcarusIIIUrl },
 ]
 
-/** 加载内置示例 .mecha */
+/** 加载内置示例 .mecha（同样走 IndexedDB 资源缓存） */
 export async function loadSampleMecha(name: string): Promise<ArrayBuffer> {
   const entry = SAMPLE_MECHAS.find((s) => s.file === name)
   if (!entry) throw new Error(`未知示例：${name}`)
-  return await fetchBinary(entry.url, `${name}.mecha`)
+  return await loadMechaAssetBuffer(
+    `samples/${entry.file}.mecha`,
+    entry.url,
+    'application/octet-stream',
+    `${name}.mecha`,
+  )
 }
 
 // ── 体素材质贴图 ──
@@ -239,8 +287,8 @@ export interface VoxelMaterialTexMeta {
   pn?: string
 }
 
-/** 体素材质贴图与着色参数 */
-export const VOXEL_MATERIAL_TEX = voxtexJson as unknown as VoxelMaterialTexMeta[]
+/** 体素材质贴图与着色参数（随机甲静态资源一起加载后填充） */
+export const VOXEL_MATERIAL_TEX: VoxelMaterialTexMeta[] = []
 
 export interface VoxelTextureSet {
   main: THREE.Texture
@@ -288,30 +336,22 @@ export function getVoxelTextures(protoId: number): VoxelTextureSet | null {
   return voxelTexSets.get(protoId) ?? null
 }
 
-/** 已加载返回真实贴图，否则返回占位贴图 */
-export function getVoxelTexturesOrDefault(protoId: number): VoxelTextureSet {
-  return voxelTexSets.get(protoId) ?? getVoxelFallbackTextures()
+function loadVoxelTexFile(
+  file: string,
+  url: string,
+  colorSpace: THREE.ColorSpace,
+): Promise<THREE.Texture> {
+  return loadMechaAssetBuffer(`voxtex/${file}`, url, 'image/png', file).then((buffer) =>
+    bufferToTexture(buffer, file, (tex) => {
+      tex.colorSpace = colorSpace
+      tex.anisotropy = 8
+      tex.wrapS = THREE.RepeatWrapping
+      tex.wrapT = THREE.RepeatWrapping
+    }),
+  )
 }
 
-function loadVoxelTexFile(url: string, colorSpace: THREE.ColorSpace): Promise<THREE.Texture> {
-  const loader = new THREE.TextureLoader()
-  return new Promise((resolve, reject) => {
-    loader.load(
-      url,
-      (tex) => {
-        tex.colorSpace = colorSpace
-        tex.anisotropy = 8
-        tex.wrapS = THREE.RepeatWrapping
-        tex.wrapT = THREE.RepeatWrapping
-        resolve(tex)
-      },
-      undefined,
-      () => reject(new Error(`体素贴图加载失败：${url}`)),
-    )
-  })
-}
-
-/** 按需加载体素材质贴图并缓存 */
+/** 按需加载体素材质贴图并缓存（配置了文件的贴图必须加载成功，未配置的用默认贴图） */
 export function loadVoxelTextures(protoId: number): Promise<VoxelTextureSet> {
   const cached = voxelTexSets.get(protoId)
   if (cached) return Promise.resolve(cached)
@@ -320,21 +360,37 @@ export function loadVoxelTextures(protoId: number): Promise<VoxelTextureSet> {
   const meta = VOXEL_MATERIAL_TEX.find((m) => m.protoId === protoId) ?? VOXEL_MATERIAL_TEX[0]
   const fb = getVoxelFallbackTextures()
   const load = (file: string | undefined, colorSpace: THREE.ColorSpace, fallback: THREE.Texture) => {
-    const url = file ? voxelTexUrl(file) : undefined
-    return url ? loadVoxelTexFile(url, colorSpace).catch(() => fallback) : Promise.resolve(fallback)
+    if (!file) return Promise.resolve(fallback)
+    const url = voxelTexUrl(file)
+    return url ? loadVoxelTexFile(file, url, colorSpace) : Promise.reject(new Error(`体素材质贴图不存在：${file}`))
   }
   const promise = Promise.all([
-    load(meta.a, THREE.SRGBColorSpace, fb.main),
-    load(meta.n, THREE.NoColorSpace, fb.normal),
-    load(meta.s, THREE.NoColorSpace, fb.ms),
-    load(meta.pa, THREE.SRGBColorSpace, fb.paint),
-    load(meta.pn, THREE.NoColorSpace, fb.paintNormal),
-  ]).then(([main, normal, ms, paint, paintNormal]) => {
-    const set: VoxelTextureSet = { main, normal, ms, paint, paintNormal }
-    voxelTexSets.set(protoId, set)
-    voxelTexPromises.delete(protoId)
-    return set
-  })
+    load(meta?.a, THREE.SRGBColorSpace, fb.main),
+    load(meta?.n, THREE.NoColorSpace, fb.normal),
+    load(meta?.s, THREE.NoColorSpace, fb.ms),
+    load(meta?.pa, THREE.SRGBColorSpace, fb.paint),
+    load(meta?.pn, THREE.NoColorSpace, fb.paintNormal),
+  ]).then(
+    ([main, normal, ms, paint, paintNormal]) => {
+      const set: VoxelTextureSet = { main, normal, ms, paint, paintNormal }
+      voxelTexSets.set(protoId, set)
+      voxelTexPromises.delete(protoId)
+      return set
+    },
+    (error) => {
+      voxelTexPromises.delete(protoId)
+      throw error
+    },
+  )
   voxelTexPromises.set(protoId, promise)
   return promise
+}
+
+/** 根据蓝图加载并缓存用到的体素材质贴图 */
+export async function loadBlueprintVoxelTextures(bp: MechaBlueprint): Promise<void> {
+  if (!bp.bones.some((bone) => bone.voxelCount > 0)) return
+  const matCount = MECHA_ARMOR.materials.length || 30
+  const protoIds = new Set<number>()
+  for (const mat of bp.materials) protoIds.add(Math.abs(mat?.protoId ?? 0) % matCount)
+  await Promise.all([...protoIds].map((protoId) => loadVoxelTextures(protoId)))
 }

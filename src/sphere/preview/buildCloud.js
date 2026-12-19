@@ -29,6 +29,15 @@ const sailMaterials = new Set();
 const dummyWhite = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
 dummyWhite.needsUpdate = true;
 
+/** 云材质 dispose 时自动注销 */
+function trackCloudMaterial(mat) {
+  mat.addEventListener('dispose', () => {
+    sailMaterials.delete(mat);
+    sailTints.delete(mat);
+  });
+  return mat;
+}
+
 function ensureSailSpectrum() {
   if (sailSpectrum.texture || sailSpectrum.loading) return;
   sailSpectrum.loading = true;
@@ -153,7 +162,7 @@ function makeSailMaterial({ colorHex, colorUV, size, opacity, pole }) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  sailMaterials.add(mat);
+  sailMaterials.add(trackCloudMaterial(mat));
   ensureSailSpectrum();
   return mat;
 }
@@ -272,7 +281,7 @@ export function buildCloudOrbit(orb, color, scale, detailed = true, density = 1)
     const glow = _createOrbitGlow(r, orb, tint ?? colorHex, 0.18);
     for (const obj of [ring, glow]) {
       obj.material.userData.spectrumUV = colorUV;
-      sailTints.add(obj.material);
+      sailTints.add(trackCloudMaterial(obj.material));
     }
     group.add(ring, glow);
   }

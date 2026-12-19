@@ -83,7 +83,7 @@ function onLatitudeChange(event: Event) {
         />
         <span class="factory-settings-unit">°</span>
       </div>
-      <p class="factory-settings-hint">单区域会把区域中心移到该纬度附近，多区域则吸附到最近的可用位置。可输入 0~90 度。</p>
+      <p class="factory-settings-hint">单区域会把区域中心移到该纬度附近，多区域则吸附到最近的可用位置。</p>
     </div>
 
     <div class="factory-settings-card">

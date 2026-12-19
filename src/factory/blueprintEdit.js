@@ -336,18 +336,18 @@ function horizontalOffset(blueprint, offsetX, offsetY) {
  */
 function canLiftHeight(blueprint) {
   for(const building of blueprint.buildings) {
-    if (!isHanging(building.itemId)) return false;;
+    if (!isHanging(building.itemId)) return false;
   };
   return true;
 }
 
 /**
- * 水平偏移
+ * 垂直偏移
  * @param {object} blueprint
  * @param {number} offsetZ
  */
 function verticalOffset(blueprint, offsetZ) {
-  if (canLiftHeight(blueprint)) return;
+  if (!canLiftHeight(blueprint)) return;
   blueprint.buildings?.forEach((building) => {
     building.localOffset[0].z += +offsetZ;
     building.localOffset[1].z += +offsetZ;

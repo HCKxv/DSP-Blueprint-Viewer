@@ -42,12 +42,12 @@ export const factorySettings = reactive<FactorySettings>({
 
 /** 操作提示 */
 export const FACTORY_TIPS = [
-  { action: '平移', keys: '左键拖动 / WASD / 单指拖动' },
-  { action: '旋转', keys: '中键左右拖动 / QE / 双指旋转' },
-  { action: '俯仰', keys: '中键上下拖动 / RF / 双指上下拖动' },
-  { action: '缩放', keys: '滚轮 / ZX / 双指捏合' },
+  { action: '平移视角', keys: '左键拖动 / WASD / 单指拖动' },
+  { action: '旋转视角', keys: '中键拖动 / QE·RF / 双指拖动' },
+  { action: '缩放视角', keys: '滚轮 / ZX / 双指捏合' },
   { action: '对准蓝图', keys: 'C / 右上角按钮' },
   { action: '选中建筑', keys: '左键点击 / 单指长按 / 选中空白=取消选中' },
+  { action: '打开蓝图', keys: 'O·打开蓝图文件夹 / I·导入蓝图' },
 ]
 
 /** 目标纬度（南为负）: 纬度 0 的南北半球由 targetNorth 区分 */
@@ -86,8 +86,27 @@ export const factory = reactive({
   statsSettings: 新建统计设置() satisfies StatsSettings,
 })
 
-/** 「打开蓝图」弹窗 */
-export const showOpenModal = ref(false)
+/** 工厂工具的两个弹窗（打开蓝图 / 蓝图库）互斥，用同一个开关表示当前开的是哪个 */
+export type FactoryModal = 'open' | 'library'
+
+/** 当前打开的弹窗；null = 两个都关闭 */
+export const activeFactoryModal = ref<FactoryModal | null>(null)
+
+/** 打开弹窗 */
+export function openFactoryModal(modal: FactoryModal): void {
+  activeFactoryModal.value = modal
+}
+
+/** 关闭弹窗；传了 modal 时只关它 */
+export function closeFactoryModal(modal?: FactoryModal): void {
+  if (modal && activeFactoryModal.value !== modal) return
+  activeFactoryModal.value = null
+}
+
+/** 快捷键用：同一个键再按一次关闭，按另一个键直接切过去 */
+export function toggleFactoryModal(modal: FactoryModal): void {
+  activeFactoryModal.value = activeFactoryModal.value === modal ? null : modal
+}
 
 /** 批量编辑的规则数组（规则类型表见 factory/batchRules.ts） */
 export const batchRules = ref<BatchRule[]>([])
@@ -126,7 +145,15 @@ export function attachPreview(instance: FactoryPreview | null) {
   }
   preview.setSelectionListener((index) => { factory.selectedIndex = index })
   applyPreviewSettings()
-  preview.setBlueprint(factory.blueprint);
+  const blueprint = factory.blueprint
+  if (!blueprint) return
+  // 切回「工厂预览」时先让工具界面绘制出一帧，再重建 3D 场景
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (preview !== instance || factory.blueprint !== blueprint) return
+      instance.setBlueprint(blueprint)
+    })
+  })
 }
 
 // 设置页改了网格线 / 目标纬度 → 同步给场景
@@ -184,7 +211,6 @@ function applyBlueprint(blueprint: FactoryBlueprint | null, resetView: boolean =
 
   factory.blueprint = blueprint ? markRaw({ ...blueprint }) : null
   factory.stats = markRaw(统计蓝图(factory.blueprint))
-  factory.statsSettings = detectStatsSettings(factory.stats)
   preview?.setBlueprint(factory.blueprint, resetView)
 
   if (selected !== null && !resetView) {
@@ -227,6 +253,7 @@ function setBlueprint(parsed: Record<string, any> | null, raw = '') {
   }
 
   applyBlueprint(structuredClone(parsed) as FactoryBlueprint)
+  factory.statsSettings = detectStatsSettings(factory.stats)
   // 用于界面显示与编辑
   Object.assign(factory.header, cloneData(factory.blueprint!.header))
 }
@@ -312,16 +339,6 @@ export const hasChanges = computed(() => {
 // ─────────────────────────────────────────────────────────────
 // 动作
 // ─────────────────────────────────────────────────────────────
-
-/** 打开「打开蓝图」弹窗 */
-export function openBlueprintModal() {
-  showOpenModal.value = true
-}
-
-/** 关闭「打开蓝图」弹窗 */
-export function closeBlueprintModal() {
-  showOpenModal.value = false
-}
 
 /** 记录原文件句柄；markRaw: 代理后调它的方法（createWritable…）会报 Illegal invocation */
 function setFileHandle(handle: FileSystemFileHandle | null) {

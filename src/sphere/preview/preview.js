@@ -382,8 +382,8 @@ class DysonSpherePreview {
       failed = true;
       disposeStagedPaintMasks();
       this._disposeTree(staging);
-      console.error('[preview] 场景构建失败:', err);
       if (token === this._renderToken) {
+        console.error('[preview] 场景构建失败:', err);
         const msg = err && err.message ? err.message : String(err);
         this._setLoading(true, '构建失败：' + msg, true);
       }
@@ -691,7 +691,10 @@ class DysonSpherePreview {
   resize() {
     if (!this._canvas || !this._renderer || !this._camera) return;
     const w = this._canvas.clientWidth, h = this._canvas.clientHeight;
-    if (this._canvas.width !== w || this._canvas.height !== h) {
+    const pixelRatio = this._renderer.getPixelRatio();
+    const pixelWidth = Math.floor(w * pixelRatio);
+    const pixelHeight = Math.floor(h * pixelRatio);
+    if (this._canvas.width !== pixelWidth || this._canvas.height !== pixelHeight) {
       this._renderer.setSize(w, h, false);
       if (this._composer) this._composer.setSize(w, h);
     }
@@ -723,6 +726,7 @@ class DysonSpherePreview {
 
   dispose() {
     this._renderToken += 1;
+    cancelLayerWorker();
     if (this._animFrameId !== null) {
       cancelAnimationFrame(this._animFrameId);
       this._animFrameId = null;

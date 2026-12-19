@@ -33,7 +33,7 @@ async function applyMechaBlueprint(buffer: ArrayBuffer, label: string): Promise<
   try {
     const { loadMechaBlueprint, MAX_MECHA_BYTES } = await import('./mecha')
     if (buffer.byteLength > MAX_MECHA_BYTES) throw new Error('文件过大，无法作为机甲蓝图加载')
-    await switchTool('mecha')
+    switchTool('mecha')
     await loadMechaBlueprint(buffer, label)
     show('已加载机甲蓝图')
     return { ok: true, message: '已加载机甲蓝图', kind: 'mecha' }
@@ -67,14 +67,14 @@ export async function applyBlueprint(raw: string | ArrayBuffer, label = ''): Pro
   }
 
   if (type === 'factory') {
-    await switchTool('factory')
+    switchTool('factory')
     const { loadBlueprintText } = await import('./factory')
     const res = await loadBlueprintText(text, null, label)
     show(res.ok ? res.message : `加载蓝图失败：\n${res.message}`)
     return { ok: res.ok, message: res.message, kind: type }
   }
 
-  await switchTool('preview')
+  switchTool('preview')
   const { parseBlueprint, store } = await import('./preview')
   store.input = text
   // 球体预览的「解析中 / 成功 / 失败」提示由 parseBlueprint 自己弹出

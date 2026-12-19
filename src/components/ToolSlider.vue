@@ -8,13 +8,15 @@ export interface SliderItem {
 }
 
 /**
- * 滑动指示块的档位切换（顶栏工具 / 彩绘视图 / 工厂信息-详情-批量编辑 共用）。
+ * 滑动指示块的档位切换。
  * 尺寸与位置由外面的 class 给；要图标就用 #item 槽覆盖默认的 label。
  */
 const props = defineProps<{
   /** 档位表，顺序就是显示顺序 */
   items: SliderItem[]
   modelValue: string
+  /** 撑满父容器宽度，各档位等宽 */
+  fill?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
@@ -28,7 +30,7 @@ const thumbStyle = computed(() => ({ transform: `translateX(${Math.max(0, active
 </script>
 
 <template>
-  <div class="tool-slider" :style="sliderStyle">
+  <div class="tool-slider" :class="{ 'tool-slider--fill': fill }" :style="sliderStyle">
     <span v-if="activeIndex >= 0" class="tool-slider-thumb" :style="thumbStyle"></span>
     <button
       v-for="(item, i) in items"
@@ -55,6 +57,19 @@ const thumbStyle = computed(() => ({ transform: `translateX(${Math.max(0, active
   gap: 0;
   flex-shrink: 0;
   min-width: 0;
+}
+
+/* 撑满容器：按档位数等分成网格，每档占满一格 */
+.tool-slider--fill {
+  display: grid;
+  grid-template-columns: repeat(var(--tool-count, 2), minmax(0, 1fr));
+  align-items: stretch;
+  width: 100%;
+}
+
+.tool-slider--fill .tool-slider-btn {
+  width: 100%;
+  justify-content: center;
 }
 
 .tool-slider-thumb {

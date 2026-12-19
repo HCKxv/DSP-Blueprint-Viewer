@@ -11,11 +11,12 @@ interface ChangelogEntry {
 
 const open = ref(false)
 const entries = ref<ChangelogEntry[]>([])
-const failed = ref(false)
-const loaded = ref(false)
+const loaded = ref<boolean | null>(null)
+let requested = false
 
 async function loadChangelog() {
-  if (loaded.value || failed.value) return
+  if (requested) return
+  requested = true
   try {
     const url = new URL('./changelog.json', document.baseURI)
     const res = await fetch(url, { cache: 'no-cache' })
@@ -23,7 +24,7 @@ async function loadChangelog() {
     entries.value = await res.json()
     loaded.value = true
   } catch {
-    failed.value = true
+    loaded.value = false
   }
 }
 
@@ -41,13 +42,14 @@ defineExpose({ open: openModal })
 
 <template>
   <BaseModal :open="open" :title="`更新日志 ${version}`" @close="closeModal">
+    <div v-if="loaded === null" class="changelog-entry">加载中…</div>
     <div v-for="(entry, i) in entries" :key="i" class="changelog-entry">
       <h3>{{ entry.version }}</h3>
       <ul>
         <li v-for="(line, j) in entry.changes" :key="j">{{ line }}</li>
       </ul>
     </div>
-    <div v-if="failed" class="changelog-entry">更新日志加载失败</div>
+    <div v-if="loaded === false" class="changelog-entry">更新日志加载失败</div>
   </BaseModal>
 </template>
 

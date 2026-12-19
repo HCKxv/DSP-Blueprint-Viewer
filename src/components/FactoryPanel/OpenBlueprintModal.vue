@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BaseModal from '../BaseModal.vue'
 import {
-  showOpenModal,
-  closeBlueprintModal,
+  activeFactoryModal,
+  closeFactoryModal,
   loadBlueprintFile,
   loadBlueprintText,
 } from '../../stores/factory'
@@ -15,8 +15,10 @@ const busy = ref(false)
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
+const isOpen = computed(() => activeFactoryModal.value === 'open')
+
 watch(
-  showOpenModal,
+  isOpen,
   (open) => {
     if (!open) return
     text.value = ''
@@ -36,13 +38,14 @@ async function pickFile() {
   }
   try {
     const [handle] = await pickOpen({
+      id: 'dsp-blueprint-open',
       multiple: false,
       types: [{ description: '工厂蓝图', accept: { 'text/plain': ['.txt'] } }],
     })
     await importWith(() => loadBlueprintFile(handle))
-  } catch (error) {
-    if ((error as Error)?.name === 'AbortError') return // 用户取消
-    error.value = `打开文件失败：${(error as Error).message}`
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') return // 用户取消
+    error.value = `打开文件失败：${(err as Error).message}`
   }
 }
 
@@ -64,7 +67,7 @@ async function importWith(load: () => Promise<{ ok: boolean, message: string }>)
     return
   }
   show(res.message)
-  closeBlueprintModal()
+  closeFactoryModal('open')
 }
 
 async function onImportText() {
@@ -133,12 +136,12 @@ async function onDrop(e: DragEvent) {
 
 function onClose() {
   if (busy.value) return
-  closeBlueprintModal()
+  closeFactoryModal('open')
 }
 </script>
 
 <template>
-  <BaseModal :open="showOpenModal" title="打开蓝图" @close="onClose">
+  <BaseModal :open="isOpen" title="打开蓝图" @close="onClose">
     <div class="factory-import">
       <input
         ref="fileInput"

@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRefs, watch } from 'vue'
-import PaintingSection from './PaintingPanel/PaintingSection.vue'
+import PanelSection from './PanelSection.vue'
+import ToolSlider from './ToolSlider.vue'
 import {
   DEFAULT_MECHA_KEY,
+  MECHA_HISTORY_LIMIT,
   attachMechaViewer,
   canRestoreMechaVisibility as canRestoreVisibility,
+  clearMechaHistory,
   saveMechaBlueprint,
   initMecha,
   loadDefaultMecha,
   loadMechaFile,
+  loadMechaHistoryItem,
   loadMechaSample,
   mecha,
+  removeMechaHistoryItem,
   resetMechaView,
   restoreMechaVisibility,
+  retryMechaPreview,
   setMechaAction,
   setMechaPartsTab,
   toggleMechaAutoRotate,
@@ -20,7 +26,7 @@ import {
   toggleMechaPart,
 } from '../stores/mecha'
 import type { BoneArmorData, MechaBlueprint } from '../mecha/mechaParser'
-import { SAMPLE_MECHAS } from '../mecha/mechaAssets'
+import { MECHA_ARMOR, MECHA_MODEL, SAMPLE_MECHAS } from '../mecha/mechaAssets'
 import { MechaViewer } from '../mecha/MechaViewer'
 import type { MechaAction } from '../mecha/MechaViewer'
 import {
@@ -39,6 +45,8 @@ const {
   blueprint,
   label: currentLabel,
   sample: currentSample,
+  history: mechaHistory,
+  historyId: activeHistoryId,
   hiddenPartIds,
   hiddenBoneIds,
   action: mechaAction,
@@ -60,24 +68,34 @@ const MECHA_ACTIONS: { value: MechaAction; label: string }[] = [
   { value: 'fly', label: '飞行' },
 ]
 
+const PART_TABS: { value: 'orig' | 'custom'; label: string }[] = [
+  { value: 'orig', label: '默认部件' },
+  { value: 'custom', label: '自定义部件' },
+]
+
+function onActionSelect(value: string) {
+  setMechaAction(value as MechaAction)
+}
+
+function onPartsTabSelect(value: string) {
+  setMechaPartsTab(value as 'orig' | 'custom')
+}
+
 const fileInput = ref<HTMLInputElement | null>(null)
 
-const modelParts = computed(() => assets.value?.model.parts ?? [])
+const modelParts = MECHA_MODEL.parts
 
-const boneMetaMap = computed(() => {
-  const map = new Map<number, { name: string; subIdx: number }>()
-  for (const b of assets.value?.model.bones ?? []) map.set(b.boneId, { name: b.name, subIdx: b.subIdx })
-  return map
-})
+const boneMetaMap = new Map<number, { name: string; subIdx: number }>()
+for (const b of MECHA_MODEL.bones) boneMetaMap.set(b.boneId, { name: b.name, subIdx: b.subIdx })
 
 const stats = computed(() => {
-  if (!blueprint.value || !assets.value) return null
-  return calcMechaStats(blueprint.value, assets.value.model, assets.value.armor)
+  if (!blueprint.value) return null
+  return calcMechaStats(blueprint.value, MECHA_MODEL, MECHA_ARMOR)
 })
 
 const enabledPartCount = computed(() => {
   let n = 0
-  for (const p of modelParts.value) if (!hiddenPartIds.value.has(p.partId)) n++
+  for (const p of modelParts) if (!hiddenPartIds.value.has(p.partId)) n++
   return n
 })
 
@@ -100,12 +118,11 @@ interface VoxelBoneItem {
 
 const voxelBones = computed<VoxelBoneItem[]>(() => {
   const bp = blueprint.value
-  const as = assets.value
-  if (!bp || !as) return []
+  if (!bp) return []
   const list: VoxelBoneItem[] = []
   for (const bone of bp.bones) {
     if (bone.voxelCount <= 0) continue
-    const meta = boneMetaMap.value.get(bone.boneId)
+    const meta = boneMetaMap.get(bone.boneId)
     // 取第一个体素的材质颜色作为色块
     let colorCss = '#7b8aa6'
     const voxels = bone.voxels
@@ -113,7 +130,7 @@ const voxelBones = computed<VoxelBoneItem[]>(() => {
       if (voxels[k] === 0) continue
       const ch = bone.matIds[voxels[k + 1]] ?? 0
       const mat = bp.materials[ch]
-      const colors = mat?.colors?.length ? mat.colors : as.armor.materials[mat?.protoId ?? 0]?.colors
+      const colors = mat?.colors?.length ? mat.colors : MECHA_ARMOR.materials[mat?.protoId ?? 0]?.colors
       if (colors?.[0]) colorCss = rgbaToCss([colors[0][0], colors[0][1], colors[0][2], 255])
       break
     }
@@ -169,6 +186,12 @@ function onDrop(e: DragEvent) {
   dragOver.value = false
   const file = e.dataTransfer?.files?.[0]
   if (file) void loadMechaFile(file)
+}
+
+function formatHistoryTime(ts: number): string {
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 const scrollEl = ref<HTMLElement | null>(null)
@@ -244,7 +267,7 @@ onBeforeUnmount(() => {
   <div class="panels panels--mecha">
     <div class="col mecha-col">
       <div ref="scrollEl" class="scroll-y mecha-scroll" @scroll="updateScrollEdges">
-        <PaintingSection title="加载机甲蓝图">
+        <PanelSection title="加载机甲蓝图">
           <input
             ref="fileInput"
             type="file"
@@ -276,7 +299,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="btn-sm btn-ghost mecha-sample-btn"
                 :class="{ active: currentSample === DEFAULT_MECHA_KEY }"
-                :disabled="loading || !assets"
+                :disabled="loading"
                 @click="loadDefaultMecha"
               >伊卡洛斯</button>
             </div>
@@ -288,20 +311,64 @@ onBeforeUnmount(() => {
                 type="button"
                 class="btn-sm btn-ghost mecha-sample-btn"
                 :class="{ active: currentSample === s.file }"
-                :disabled="loading || !assets"
+                :disabled="loading"
                 @click="loadMechaSample(s.file)"
               >{{ s.label }}</button>
             </div>
           </div>
 
           <div v-if="currentLabel" class="mecha-file-line">
-            <span class="mecha-file-tag">{{ currentSample === DEFAULT_MECHA_KEY ? '默认' : currentSample ? '自带' : '文件' }}</span>
+            <span class="mecha-file-tag">{{ currentSample === DEFAULT_MECHA_KEY ? '默认' : currentSample ? '自带' : activeHistoryId ? '历史' : '文件' }}</span>
             <span class="mecha-file-name">{{ currentLabel }}</span>
             <button v-if="!currentSample" type="button" class="btn-sm btn-ghost mecha-download-btn" @click="saveMechaBlueprint">保存</button>
           </div>
-        </PaintingSection>
 
-        <PaintingSection title="机甲数据">
+          <div class="mecha-history">
+            <div class="mecha-history-head">
+              <span class="mecha-history-title">历史记录</span>
+              <div class="mecha-history-actions">
+                <span class="mecha-history-note">最多保存 {{ MECHA_HISTORY_LIMIT }} 个</span>
+                <button
+                  type="button"
+                  class="mecha-history-clear"
+                  :disabled="loading || mechaHistory.length === 0"
+                  @click="clearMechaHistory"
+                >清空</button>
+              </div>
+            </div>
+            <div v-if="mechaHistory.length === 0" class="mecha-history-empty">加载过的 .mecha 文件会保存在这里</div>
+            <div v-else class="mecha-history-list" :class="{ scrollable: mechaHistory.length > 5 }">
+              <div
+                v-for="item in mechaHistory"
+                :key="item.id"
+                class="mecha-history-row"
+                :class="{ active: activeHistoryId === item.id }"
+              >
+                <button
+                  type="button"
+                  class="mecha-history-item"
+                  :disabled="loading"
+                  @click="loadMechaHistoryItem(item.id)"
+                >
+                  <svg class="mecha-history-icon" viewBox="0 0 24 24">
+                    <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                  <span class="mecha-history-name">{{ item.mechaName }}</span>
+                  <span class="mecha-history-time">{{ formatHistoryTime(item.loadedAt) }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="mecha-history-remove"
+                  :disabled="loading"
+                  @click="removeMechaHistoryItem(item.id)"
+                >×</button>
+              </div>
+            </div>
+          </div>
+        </PanelSection>
+
+        <PanelSection title="机甲数据">
           <div class="mecha-name-card">
             <div class="mecha-name-text">
               <div class="mecha-name">{{ mechaName }}</div>
@@ -346,22 +413,19 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
-        </PaintingSection>
+        </PanelSection>
 
-        <PaintingSection title="动作">
-          <div class="mecha-tabs mecha-action-tabs">
-            <button
-              v-for="item in MECHA_ACTIONS"
-              :key="item.value"
-              type="button"
-              class="mecha-tab"
-              :class="{ active: mechaAction === item.value }"
-              @click="setMechaAction(item.value)"
-            >{{ item.label }}</button>
-          </div>
-        </PaintingSection>
+        <PanelSection title="动作">
+          <ToolSlider
+            :model-value="mechaAction"
+            class="mecha-tabs"
+            fill
+            :items="MECHA_ACTIONS"
+            @update:model-value="onActionSelect"
+          />
+        </PanelSection>
 
-        <PaintingSection title="部件">
+        <PanelSection title="部件">
           <template #extra>
             <button
               v-if="blueprint"
@@ -371,20 +435,20 @@ onBeforeUnmount(() => {
               @click="restoreMechaVisibility"
             >还原蓝图显示</button>
           </template>
-          <div class="mecha-tabs">
-            <button
-              type="button"
-              class="mecha-tab"
-              :class="{ active: partsTab === 'orig' }"
-              @click="setMechaPartsTab('orig')"
-            >默认部件 <span class="mecha-tab-num">{{ enabledPartCount }}/{{ modelParts.length }}</span></button>
-            <button
-              type="button"
-              class="mecha-tab"
-              :class="{ active: partsTab === 'custom' }"
-              @click="setMechaPartsTab('custom')"
-            >自定义部件 <span class="mecha-tab-num">{{ activeVoxelBoneCount }}/{{ voxelBones.length }}</span></button>
-          </div>
+          <ToolSlider
+            :model-value="partsTab"
+            class="mecha-tabs"
+            fill
+            :items="PART_TABS"
+            @update:model-value="onPartsTabSelect"
+          >
+            <template #item="{ item }">
+              {{ item.label }}
+              <span class="mecha-tab-num">
+                {{ item.value === 'orig' ? `${enabledPartCount}/${modelParts.length}` : `${activeVoxelBoneCount}/${voxelBones.length}` }}
+              </span>
+            </template>
+          </ToolSlider>
 
           <div v-if="!blueprint" class="mecha-empty">等待加载机甲蓝图…</div>
 
@@ -408,7 +472,7 @@ onBeforeUnmount(() => {
           </template>
 
           <template v-else>
-            <div v-if="voxelBones.length === 0" class="mecha-empty">这份机甲蓝图没有自定义体素装甲</div>
+            <div v-if="voxelBones.length === 0" class="mecha-empty">这份机甲蓝图没有自定义部件</div>
             <div v-else class="mecha-part-list">
               <button
                 v-for="item in voxelBones"
@@ -428,7 +492,7 @@ onBeforeUnmount(() => {
           </template>
 
           <div v-if="blueprint" class="mecha-hint">点击条目可在右侧预览中显示 / 隐藏对应部件（仅本次预览，不改动文件）</div>
-        </PaintingSection>
+        </PanelSection>
       </div>
 
       <div class="scroll-edge-blur top" :class="{ show: canScrollUp }"></div>
@@ -456,9 +520,9 @@ onBeforeUnmount(() => {
         <div v-if="assetError" class="mecha-stage-overlay error">
           <div class="mecha-overlay-title">3D 预览资源加载失败</div>
           <div class="mecha-overlay-sub">{{ assetError }}</div>
-          <button type="button" class="btn-sm btn-ghost" @click="initMecha">重试</button>
+          <button type="button" class="btn-sm btn-ghost" @click="retryMechaPreview">重试</button>
         </div>
-        <div v-else-if="loading || !blueprint" class="mecha-stage-overlay">
+        <div v-else-if="loading || !blueprint || !assets" class="mecha-stage-overlay">
           <span class="mecha-spinner"></span>
           <div class="mecha-overlay-title">{{ loading ? loadingText : '正在准备 3D 预览…' }}</div>
         </div>
@@ -659,6 +723,184 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
+.mecha-history {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.mecha-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mecha-history-title {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.mecha-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mecha-history-note {
+  font-size: 11px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.mecha-history-clear {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--fg-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.mecha-history-clear:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.mecha-history-clear:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mecha-history-empty {
+  padding: 3px 0;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.mecha-history-list {
+  --mecha-history-row-height: 29px;
+  --mecha-history-row-gap: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mecha-history-row-gap);
+  /* 高度最多显示 5 条，多出的记录在列表内滚动查看 */
+  max-height: calc(5 * var(--mecha-history-row-height) + 4 * var(--mecha-history-row-gap));
+  overflow-y: auto;
+}
+
+/* 出现滚动条时给条目和滚动条之间留出间距 */
+.mecha-history-list.scrollable {
+  padding-right: 6px;
+}
+
+.mecha-history-row {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  height: var(--mecha-history-row-height);
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-secondary);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.mecha-history-row:hover {
+  border-color: var(--line-hover);
+  background: var(--state-hover);
+}
+
+.mecha-history-row.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-secondary));
+}
+
+.mecha-history-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 0;
+  background: none;
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mecha-history-item:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+.mecha-history-item:disabled,
+.mecha-history-remove:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.mecha-history-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mecha-history-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mecha-history-row.active .mecha-history-name {
+  color: var(--fg);
+  font-weight: bold;
+}
+
+.mecha-history-time {
+  flex: none;
+  font-size: 10px;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mecha-history-remove {
+  flex: none;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: none;
+  color: var(--fg-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.mecha-history-remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+}
+
 .mecha-name-card {
   display: flex;
   align-items: center;
@@ -805,45 +1047,19 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.mecha-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--bg-stage);
-}
-
-.mecha-action-tabs {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.mecha-tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
+/* 动作 / 部件分段滑块 */
+.mecha-tabs :deep(.tool-slider-btn) {
   padding: 4px 6px;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--fg-muted);
   font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
-  white-space: nowrap;
-  transition: background 0.16s ease, color 0.16s ease;
+  color: var(--fg-muted);
 }
 
-.mecha-tab:hover {
-  background: transparent;
+.mecha-tabs :deep(.tool-slider-btn:hover) {
   color: var(--fg);
 }
 
-.mecha-tab.active,
-.mecha-tab.active:hover {
-  background: var(--accent);
+.mecha-tabs :deep(.tool-slider-btn.active),
+.mecha-tabs :deep(.tool-slider-btn.active:hover) {
   color: #fff;
   font-weight: bold;
 }
@@ -947,8 +1163,7 @@ onBeforeUnmount(() => {
   min-height: 360px;
   overflow: hidden;
   border-radius: calc(var(--radius-sm) - 1px);
-  background:
-    radial-gradient(90% 70% at 50% 66%, #1a3159 0%, #10203c 38%, #0a1223 70%, #060a14 100%);
+  background: #060a14;
 }
 
 .mecha-stage {

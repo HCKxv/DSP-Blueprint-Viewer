@@ -108,6 +108,8 @@ const props = defineProps<{
   icons: number[]
   /** 缩略图文字（空的话整条不显示） */
   shortDesc?: string
+  /** 只读展示: 图标位不可点、不显示空位加号 */
+  readonly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -133,8 +135,23 @@ const slots = computed<(ThumbSlot | null)[]>(() => iconLayoutSlots(props.layout)
   <div class="factory-thumb" :style="{ backgroundImage: `url(${blueprintTileUrl})` }">
     <div class="factory-thumb-area">
       <template v-for="(cell, i) in slots" :key="i">
+        <!-- 只读: 非交互的图标位，空位不显示 -->
+        <div
+          v-if="cell && readonly"
+          v-show="cell.itemId"
+          class="factory-thumb-slot readonly"
+          :style="slotStyle(cell.slot)"
+        >
+          <img
+            v-if="cell.icon"
+            class="factory-thumb-icon"
+            :src="cell.icon"
+            :alt="cell.name"
+          />
+          <span v-else class="factory-thumb-fallback">{{ `#${cell.itemId}` }}</span>
+        </div>
         <button
-          v-if="cell"
+          v-else-if="cell"
           type="button"
           class="factory-thumb-slot"
           :class="{ empty: !cell.itemId }"
@@ -212,6 +229,12 @@ const slots = computed<(ThumbSlot | null)[]>(() => iconLayoutSlots(props.layout)
 .factory-thumb-slot.empty:hover {
   border-style: solid;
   border-color: rgba(120, 200, 255, 0.9);
+}
+
+/* 只读图标位: 不响应鼠标，也没有 hover 描边 */
+.factory-thumb-slot.readonly {
+  pointer-events: none;
+  cursor: default;
 }
 
 .factory-thumb-plus {

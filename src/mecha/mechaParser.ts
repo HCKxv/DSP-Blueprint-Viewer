@@ -160,7 +160,7 @@ class Reader {
 }
 
 function parseBoneArmor(r: Reader, boneId: number): BoneArmorData {
-  r.u8() // 版本号（固定 0）
+  const version = r.u8() // 版本号
   const sizeX = r.u8()
   const sizeY = r.u8()
   const sizeZ = r.u8()
@@ -210,11 +210,13 @@ function parseBoneArmor(r: Reader, boneId: number): BoneArmorData {
     }
   }
   const matIds: number[] = []
-  // 固定读取 8 个材质槽
-  for (let i = 0; i < 8; i++) matIds.push(r.i32())
+  // 版本 >= 1 才带 8 个材质槽
+  if (version >= 1) {
+    for (let i = 0; i < 8; i++) matIds.push(r.i32())
+  }
   const endFrame = r.i32()
   const expected = 1048231936 + boneId
-  if (endFrame !== expected) {
+  if (Math.abs(endFrame - expected) > 256) {
     throw new Error(`体素装甲 ${boneId} 尾部校验失败（${endFrame} ≠ ${expected}）`)
   }
   let voxelCount = 0
@@ -250,14 +252,17 @@ export function parseMecha(buffer: ArrayBuffer): MechaBlueprint {
   r.i32()
   r.i32()
   const version = r.i32()
-  if (version < 1) throw new Error(`不支持的机甲外观版本 ${version}`)
-  const name = r.string()
-  const description = r.string()
-  const thumbLen = r.i32()
+  let name = ''
+  let description = ''
   let thumbnail: Uint8Array | null = null
-  if (thumbLen > 0) {
-    if (thumbLen > 20 * 1024 * 1024) throw new Error('缩略图数据过大')
-    thumbnail = r.bytes(thumbLen).slice()
+  if (version >= 1) {
+    name = r.string()
+    description = r.string()
+    const thumbLen = r.i32()
+    if (thumbLen > 0) {
+      if (thumbLen > 20 * 1024 * 1024) throw new Error('缩略图数据过大')
+      thumbnail = r.bytes(thumbLen).slice()
+    }
   }
   const mainCount = r.i32()
   if (mainCount < 0 || mainCount > 1024) throw new Error('颜色数量异常')

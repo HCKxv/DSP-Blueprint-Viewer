@@ -184,7 +184,7 @@ function countPaintedCells(colors) {
 }
 
 /**
- * 计算单壳纬度限制：所有节点最大纬度（度）向下取整
+ * 计算单壳纬度限制：所有节点最大纬度（度）四舍五入
  * @param {object} shell - 单壳数据
  * @returns {number} 无壳数据时为 0
  */
@@ -197,11 +197,11 @@ function calcSingleShellLatLimit(shell) {
     const { lat } = coordToLatLon(node.coordinate);
     if (Math.abs(lat) > maxLat) maxLat = Math.abs(lat);
   }
-  return Math.floor(maxLat);
+  return Math.round(maxLat);
 }
 
 /**
- * 计算纬度限制：所有节点最大纬度（度）向下取整
+ * 计算纬度限制：所有节点最大纬度（度）四舍五入
  * @param {object} blueprint - 蓝图对象
  * @returns {number} 无壳数据时为 0
  */

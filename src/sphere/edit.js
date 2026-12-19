@@ -282,7 +282,7 @@ function copyShell(blueprint, options = {}) {
 
   const minRadius = radius + direction * step * (count - 1);
   if (minRadius < 4000) {
-    throw new Error(`最外层半径 ${Math.round(minRadius)} 低于 4000，请调整参数`);
+    throw new Error(`最内层半径 ${Math.round(minRadius)} 低于 4000，请调整参数`);
   }
 
   const quat = orbitParamsToQuaternion(inclination, ascendingNode);

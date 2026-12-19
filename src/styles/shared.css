@@ -289,7 +289,7 @@
   color: var(--warn);
 }
 
-/* 收起态必须写在各自的收件容器上（如 .paint-section-body.collapsed）：
+/* 收起态必须写在各自的收件容器上（如 .panel-section-body.collapsed）：
    标题栏也带 .collapsed 用来转箭头，做成全局的 .collapsed{display:none} 会把标题栏一起藏掉 */
 .arrow {
   font-size: 10px;

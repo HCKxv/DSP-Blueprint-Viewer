@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ToolSlider from './ToolSlider.vue'
-import PaintingSection from './PaintingPanel/PaintingSection.vue'
+import PanelSection from './PanelSection.vue'
 import PaintingInput from './PaintingPanel/PaintingInput.vue'
 import PaintingImage from './PaintingPanel/PaintingImage.vue'
 import PaintingMode from './PaintingPanel/PaintingMode.vue'
@@ -26,7 +26,7 @@ const canExport = computed(() => (
   isFoundationMode.value ? !!foundationStats.value : !!paintStats.value
 ))
 
-/** 导出提示: 地基模式说明铺了多少格地基（粘贴有科技上限） */
+/** 导出提示 */
 const exportHint = computed(() => {
   if (!isFoundationMode.value) return '导出类型为单层戴森壳，建议以最大半径粘贴'
   const stats = foundationStats.value
@@ -152,15 +152,15 @@ onBeforeUnmount(() => {
   <div class="panels panels--paint">
     <div class="col paint-col">
       <div ref="scrollEl" class="scroll-y paint-scroll" @scroll="updateScrollEdges">
-        <PaintingSection title="图片输入">
+        <PanelSection title="图片输入">
           <PaintingInput />
-        </PaintingSection>
+        </PanelSection>
 
-        <PaintingSection title="模式选择">
+        <PanelSection title="模式选择">
           <PaintingMode />
-        </PaintingSection>
+        </PanelSection>
 
-        <PaintingSection title="参数设置">
+        <PanelSection title="参数设置">
           <template #extra>
             <button
               class="btn-sm btn-ghost"
@@ -170,14 +170,14 @@ onBeforeUnmount(() => {
             >恢复默认参数</button>
           </template>
           <PaintingImage />
-        </PaintingSection>
+        </PanelSection>
 
         <!-- 基底只对戴森球蓝图有意义；地基的行星网格之后放自己的设置区 -->
-        <PaintingSection v-if="!isFoundationMode" title="戴森壳">
+        <PanelSection v-if="!isFoundationMode" title="戴森壳">
           <PaintingBase />
-        </PaintingSection>
+        </PanelSection>
 
-        <PaintingSection :title="isFoundationMode ? '导出地基蓝图' : '导出戴森球蓝图'">
+        <PanelSection :title="isFoundationMode ? '导出地基蓝图' : '导出戴森球蓝图'">
           <div class="paint-actions">
             <button
               class="btn btn-ghost"
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="paint-export-hint">{{ exportHint }}</div>
-        </PaintingSection>
+        </PanelSection>
       </div>
 
       <!-- 上下边缘: 滚动时超出容器范围的内容做模糊过渡 -->

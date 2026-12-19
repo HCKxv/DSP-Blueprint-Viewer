@@ -1,2 +1,3 @@
 export const SPHERE_BLUEPRINT_PREFIX = 'DYBP:';
 export const FACTORY_BLUEPRINT_PREFIX = 'BLUEPRINT:';
+export const BOOK_HEADER_PREFIX = 'BPBOOK:';

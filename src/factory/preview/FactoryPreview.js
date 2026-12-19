@@ -9,7 +9,7 @@
  * 操作: 左键拖动 / **W/A/S/D** 让观察点在球面上走、**Q/E** 绕当地竖轴转视角、**R/F** 俯仰、**C** 对准蓝图、
  *       左键**点**建筑选中并高亮（再点同一栋或点空处取消）、
  *       中键拖动转视角、滚轮 / Z/X 缩放；右键不接管。
- *       触屏: 单指长按到点即选中建筑、单指拖动挪观察点 + 双指捏合缩放 + 双指扭动转视角 + 双指上下挪仰角（判定与回调在 cameraRig，这里拿落点去拾取）。
+ *       触屏: 单指长按到点即选中建筑、单指拖动挪观察点 + 双指捏合缩放 + 双指拖动转动视角（判定与回调在 cameraRig，这里拿落点去拾取）。
  *
  * 用法: init(canvas) / setBlueprint(data, resetView)（null = 清空）/ setGridVisible(visible) /
  *       setLayerVisible('foundation'|'buildings'|'belts'|'inserters'|'icons', visible) / setTargetLatitude(lat, north) /

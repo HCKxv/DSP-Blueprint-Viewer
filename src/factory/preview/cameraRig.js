@@ -3,7 +3,7 @@
  *
  * 观察点在球面上走、相机始终盯住它，`camera.up` = 观察点当地法线。
  * 操作: 左键拖动 / W/A/S/D 挪观察点、 Q/E 绕当地竖轴转视角、 R/F 俯仰、 中键拖动转视角、 滚轮 / Z/X 改取景距离（观察点不动，但仰角下限是距离的函数，缩放后必须重夹，见 tick）；
- * 触屏**单指拖动**挪观察点、单指**长按**选中建筑（到点立刻回调，不等抬手，见 setLongPressListener）、**双指捏合**缩放 + **双指扭动**绕当地竖轴转视角 + **双指上下**挪仰角（三个手势可以同时生效，见 _beginTwoFingerGesture / _pinchByDistance / _twistByAngle / _pitchByPixels）。
+ * 触屏**单指拖动**挪观察点、单指**长按**选中建筑（到点立刻回调，不等抬手，见 setLongPressListener）、**双指捏合**缩放 + **双指左右拖动**绕当地竖轴转视角 + **双指上下拖动**挪仰角（三个手势可以同时生效，见 _beginTwoFingerGesture / _pinchByDistance / _yawByPixels / _pitchByPixels）。
  * OrbitControls 只留滚轮缩放与阻尼 —— 另外两个预览是「绕球心转」，与这里不共用。
  *
  * 本模块 = 机位数学 + 指针拖动 + 点击 / 长按判定；场景与蓝图、按键集合、长按后拿坐标去拾取在 FactoryPreview。
@@ -135,15 +135,9 @@ const TOUCH_DRAG_SLOP = 8;
 /** 一次触屏手势最多认两根手指（第三根不接管，抬起也不顶掉前两根） */
 const TOUCH_MAX_CONTACTS = 2;
 
-/** 双指**扭动**转视角的方向 */
-const TWIST_YAW_SIGN = 1;
-
-/** 双指扭动的灵敏度: 手指扭 1 弧度、视角也转 1 弧度（1 = 直接操纵，调小则更迟钝） */
-const TWIST_YAW_GAIN = 1;
-
 /**
- * 双指上下挪仰角的灵敏度: 手指走满一屏高 = 仰角转 90°。比中键拖动那份（360°/屏）慢一档 ——
- * 仰角可用区间随取景距离只有 57°~90°，按 360°/屏 一碰就顶到上限、拧不动。
+ * 双指上下拖动挪仰角的灵敏度: 手指走满一屏高 = 仰角转 90°。比中键拖动那份（360°/屏）慢一档 ——
+ * 仰角可用区间随取景距离只有 57°~90°，按 360°/屏 一碰就顶到上限、拖不动。
  */
 const TOUCH_PITCH_PER_SCREEN_RAD = Math.PI / 2;
 
@@ -166,17 +160,6 @@ function minElevationForDistance(distance) {
 function rotationSpeedForDistance(distance) {
   const t = (distance - MIN_VIEW_DISTANCE) / (MAX_VIEW_DISTANCE - MIN_VIEW_DISTANCE);
   return ROTATE_SPEED_NEAR + (1 - ROTATE_SPEED_NEAR) * Math.min(1, Math.max(0, t));
-}
-
-/** 两根手指连线在屏幕上的角度（弧度）: x 向右、y 向下（画布坐标），所以顺时针为正 */
-function twoFingerAngle(first, second) {
-  return Math.atan2(second.y - first.y, second.x - first.x);
-}
-
-/** 角差折回 (−π, π]: 手指连线跨过 ±180° 那一帧不该甩一整圈 */
-function shortestAngleDelta(delta) {
-  const turn = Math.PI * 2;
-  return delta - turn * Math.round(delta / turn);
 }
 
 class CameraRig {
@@ -223,10 +206,10 @@ class CameraRig {
     this._touchPan = null;
     this._touchPanX = 0;
     this._touchPanY = 0;
-    /** 双指手势基线: 上一帧两指间距（捏合）、连线角（扭动）、中点高度（仰角），见 _beginTwoFingerGesture */
+    /** 双指手势基线: 上一帧两指间距（捏合）与中点位置（拖动转视角），见 _beginTwoFingerGesture */
     this._pinchSpan = 0;
-    this._twistAngle = 0;
-    this._touchPitchY = 0;
+    this._touchDragX = 0;
+    this._touchDragY = 0;
 
     /** 按住的控制键（W/A/S/D 挪观察点、Q/E 转视角、R/F 俯仰、Z/X 缩放，由调用方维护后交给 setHeldKeys） */
     this._heldKeys = null;
@@ -507,10 +490,10 @@ class CameraRig {
     this._longPressListener = typeof listener === 'function' ? listener : null;
   }
 
-  // ─── 触屏: 单指拖动挪观察点 + 单指长按选中 / 双指捏合 + 扭动 + 仰角 ──
+  // ─── 触屏: 单指拖动挪观察点 + 单指长按选中 / 双指捏合 + 左右拖动转向 + 上下拖动仰角 ──
   /**
    * 一根手指按下: 先起长按计时（不晃到点 = 选中建筑）；晃过容差就撤掉长按、改按拖动挪观察点。
-   * 第二根手指落下: 撤掉长按，改双指手势（捏合缩放 / 扭动转视角 / 上下挪仰角）。
+   * 第二根手指落下: 撤掉长按，改双指手势（捏合缩放 / 左右拖动转向 / 上下拖动仰角）。
    */
   _beginTouchContact(event) {
     if (this._touchPoints.has(event.pointerId) || this._touchPoints.size >= TOUCH_MAX_CONTACTS) return;
@@ -561,15 +544,18 @@ class CameraRig {
   }
 
   /**
-   * 双指手势: 捏合缩放 + 扭动转视角 + 上下挪仰角，三者可以同时生效。
-   * 两指中点的左右位移**不**挪观察点 —— 挪观察点归单指（见 _moveTouchContacts）。
+   * 双指手势: 捏合缩放 + 拖动转视角（左右绕当地竖轴、上下挪仰角），三者可以同时生效。
+   * 两指中点的位移**不**挪观察点 —— 挪观察点归单指（见 _moveTouchContacts）。
    */
   _moveTwoFinger(first, second) {
     this._pinchByDistance(Math.hypot(first.x - second.x, first.y - second.y));
-    this._twistByAngle(twoFingerAngle(first, second));
+    const midX = (first.x + second.x) * 0.5;
     const midY = (first.y + second.y) * 0.5;
-    const dy = midY - this._touchPitchY;
-    this._touchPitchY = midY;
+    const dx = midX - this._touchDragX;
+    const dy = midY - this._touchDragY;
+    this._touchDragX = midX;
+    this._touchDragY = midY;
+    if (dx !== 0) this._yawByPixels(dx);
     if (dy !== 0) this._pitchByPixels(dy);
   }
 
@@ -635,21 +621,21 @@ class CameraRig {
   }
 
   /**
-   * 双指手势开局: 记下两指间距（捏合）、连线角（扭动）与中点高度（仰角）。
+   * 双指手势开局: 记下两指间距（捏合）与中点位置（拖动转视角）。
    * 不冻结平移轴 —— 两指手势不挪观察点。
    */
   _beginTwoFingerGesture() {
     const [first, second] = [...this._touchPoints.values()];
     this._pinchSpan = Math.hypot(first.x - second.x, first.y - second.y);
-    this._twistAngle = twoFingerAngle(first, second);
-    this._touchPitchY = (first.y + second.y) * 0.5;
+    this._touchDragX = (first.x + second.x) * 0.5;
+    this._touchDragY = (first.y + second.y) * 0.5;
   }
 
   /** 双指基线作废（走掉一根 / 手势结束）: 下一轮双指重新记 */
   _resetTwoFingerGesture() {
     this._pinchSpan = 0;
-    this._twistAngle = 0;
-    this._touchPitchY = 0;
+    this._touchDragX = 0;
+    this._touchDragY = 0;
   }
 
   /**
@@ -661,19 +647,6 @@ class CameraRig {
     this._pinchSpan = span;
     if (!(previous > 0) || !(span > 0)) return;      // 两指重合（间距 0）时不算，免得把相机甩飞
     this._zoomTo(this._camera.position.distanceTo(this._controls.target) * (previous / span));
-  }
-
-  /**
-   * 双指扭动: 观察点不动，按两指连线**逐帧增量**转过的角度绕当地竖轴转视角（同 _pinchByDistance 的增量套路，
-   * 顶到限位后回扭不会先僵一下）。正 = 顺时针扭（画布坐标 y 向下）。
-   * 只改水平朝向，仰角照旧 —— 走 _rotateByYaw 那条纯偏航链。
-   */
-  _twistByAngle(angle) {
-    const previous = this._twistAngle;
-    this._twistAngle = angle;
-    const delta = shortestAngleDelta(angle - previous);
-    if (!delta) return;                              // 两指只是捏合 / 上下挪（连线角没变），或这帧拿到 NaN
-    this._rotateByYaw(delta * TWIST_YAW_SIGN * TWIST_YAW_GAIN);
   }
 
   /** 改取景距离并重新摆相机（观察点不动）: 夹进远近限位，仰角按新距离重夹（下限是距离的函数） */
@@ -784,6 +757,12 @@ class CameraRig {
     this._placeCamera(next, offset.clone().applyQuaternion(turn), elevation, distance);
   }
 
+  /** 拖动转视角的角密度（弧度/像素）: 一屏高 = 360° × 距离系数，中键拖动与触屏双指左右拖动共用 */
+  _rotateScale() {
+    const distance = this._camera.position.distanceTo(this._controls.target);
+    return (Math.PI * 2 / (this._canvas?.clientHeight || 1)) * rotationSpeedForDistance(distance);
+  }
+
   /**
    * 绕观察点转视角（同游戏 PlanetPoser）: 竖直轴 = 观察点当地法线、水平轴 = 竖直轴 × 视线。
    * 俯仰先夹再转（见 _clampPitchAngle）；贴着上/下限时水平分量照常生效，不会卡死。
@@ -795,8 +774,7 @@ class CameraRig {
     const { vertical, pitchAxis } = this._rotationAxes(offset);
     if (!pitchAxis) return;
 
-    const scale = (Math.PI * 2 / (this._canvas?.clientHeight || 1))
-      * rotationSpeedForDistance(offset.length());
+    const scale = this._rotateScale();
     // 先夹再转，免得越过天顶（见 _clampPitchAngle）
     const pitchAngle = this._clampPitchAngle(
       dy * scale * DRAG_PITCH_SIGN,
@@ -812,9 +790,14 @@ class CameraRig {
     this._placeCamera(target, rotated, clamped, offset.length());
   }
 
+  /** 触屏双指左右拖动: 像素 → 水平转角（与中键左右拖动同速） */
+  _yawByPixels(dx) {
+    this._rotateByYaw(dx * this._rotateScale() * DRAG_YAW_SIGN);
+  }
+
   /**
    * 只绕当地竖轴转视角（不动观察点、不改仰角）: `_rotateByPixels` 的纯偏航版，
-   * 触屏双指扭动直接给角度（不必绕「像素 → 斜率」那圈）。绕竖轴的刚性转动本来就不改仰角，
+   * 触屏双指左右拖动直接给角度（不必绕「像素 → 斜率」那圈）。绕竖轴的刚性转动本来就不改仰角，
    * 这里仍重夹一次，纯属与另两条链保持一致（贴着限位时不会把相机甩出去）。
    */
   _rotateByYaw(yawRad) {
@@ -853,7 +836,7 @@ class CameraRig {
     this._placeCamera(target, rotated, clamped, offset.length());
   }
 
-  /** 触屏双指上下: 像素 → 俯仰转角（向下拖 = 相机抬高，画面内容跟着手指往下走） */
+  /** 触屏双指上下拖动: 像素 → 俯仰转角（向下拖 = 相机抬高，画面内容跟着手指往下走） */
   _pitchByPixels(dy) {
     const scale = TOUCH_PITCH_PER_SCREEN_RAD / (this._canvas?.clientHeight || 1);
     this._pitchByAngle(dy * scale * DRAG_PITCH_SIGN);

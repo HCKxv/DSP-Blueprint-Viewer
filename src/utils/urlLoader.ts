@@ -5,10 +5,44 @@ const DEFAULT_WHITELIST = [
   'raw.githubusercontent.com/DSPBluePrints/',
 ]
 
+/** 默认下载超时时间（毫秒） */
+export const DEFAULT_URL_LOAD_TIMEOUT_MS = 20_000
+
 export interface UrlLoadCallbacks {
   onLoadStart?: () => void
   onLoaded?: (data: string | ArrayBuffer, label?: string) => void
   onError?: (e: Error) => void
+  /** 下载超时时间（毫秒）；传 0 表示不限制 */
+  timeoutMs?: number
+}
+
+/** 把毫秒数格式化成提示文案里的时长 */
+function formatTimeout(ms: number): string {
+  return ms % 1000 === 0 ? `${ms / 1000} 秒` : `${ms} 毫秒`
+}
+
+/** 带超时的下载：超时同时覆盖建立连接与读取响应体，返回响应体二进制；timeoutMs 为 0 表示不限制 */
+async function fetchBufferWithTimeout(url: string, timeoutMs: number): Promise<ArrayBuffer> {
+  const controller = new AbortController()
+  let timedOut = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+  }
+
+  try {
+    const response = await fetch(url, { signal: controller.signal })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return await response.arrayBuffer()
+  } catch (e) {
+    if (timedOut) throw new Error(`下载超时（${formatTimeout(timeoutMs)}）`)
+    throw e
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }
 
 /** 去掉地址栏上的 ?src= / ?txt= 参数（保留其他参数与 hash） */
@@ -63,6 +97,7 @@ export async function loadBlueprintFromUrl({
   onLoadStart,
   onLoaded,
   onError,
+  timeoutMs = DEFAULT_URL_LOAD_TIMEOUT_MS,
 }: UrlLoadCallbacks): Promise<boolean> {
   const params = new URLSearchParams(window.location.search)
 
@@ -77,10 +112,8 @@ export async function loadBlueprintFromUrl({
     //   throw new Error('未知的蓝图链接')
     // }
 
-    const response = await fetch(resolved.href)
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const buffer = await fetchBufferWithTimeout(resolved.href, timeoutMs)
 
-    const buffer = await response.arrayBuffer()
     const fileName = fileNameFromUrl(resolved)
     if (isMechaBuffer(buffer)) {
       onLoaded?.(buffer, fileName)
