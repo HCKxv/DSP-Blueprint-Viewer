@@ -110,7 +110,7 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
 </script>
 
 <template>
-  <BaseModal :open="libraryOpen" title="蓝图库" width="min(1024px, 92vw)" @close="closeFactoryModal('library')">
+  <BaseModal :open="libraryOpen" title="蓝图库" width="min(920px, 92vw)" @close="closeFactoryModal('library')">
     <div ref="rootEl" class="library" tabindex="-1">
       <!-- 顶部: 返回上一级 / 路径 / 重新选择文件夹 -->
       <div class="library-bar">
@@ -227,7 +227,7 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
               class="library-folder-card"
               :style="{ backgroundImage: `url(${blueprintFolderUrl})` }"
             >
-              <span class="library-folder-name">{{ entry.name }}</span>
+              <span class="library-folder-name"><span class="library-folder-text">{{ entry.name }}</span></span>
               <template v-for="(slot, i) in folderIcons(entry)" :key="i">
                 <img
                   v-if="slot.icon"
@@ -468,8 +468,7 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
   pointer-events: none;
 }
 
-/* 蓝图集卡片: 蓝图夹底图（blueprint-folder-880px）+ 名字在上 + `_intro_` 图标在下
-   名字位置与字号: 顶部 26/110、高 35/110、左右各缩进 7/100 */
+/* 蓝图集卡片: 蓝图夹底图（blueprint-folder-880px）+ 名字在上 + `_intro_` 图标在下 */
 .library-folder-card {
   position: relative;
   display: block;
@@ -484,19 +483,26 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
 .library-folder-name {
   position: absolute;
   z-index: 1;
-  left: 7%;
-  right: 7%;
+  left: 9%;
+  right: 5%;
   top: 23.6%;
-  max-height: 35cqw;
-  font-size: 13.6cqw;
+  height: 35cqw;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  font-size: 10.5cqw;
   font-weight: bold;
   line-height: 1.15;
   color: #f2f7ff;
   text-align: center;
   text-shadow: 0 1px 3px rgba(0, 20, 60, 0.9), 0 0 5px rgba(0, 20, 60, 0.55);
+  pointer-events: none;
+}
+
+.library-folder-text {
+  max-height: calc(2 * 1.15em);   /* 两行高度 */
   overflow: hidden;
   overflow-wrap: anywhere;
-  pointer-events: none;
 }
 
 .library-folder-icon,

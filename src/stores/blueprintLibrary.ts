@@ -396,8 +396,22 @@ export async function libraryOpenEntry(entry: LibraryEntry): Promise<void> {
 // 读当前目录
 // ─────────────────────────────────────────────────────────────
 
+/** 蓝图库的排序与游戏一致 */
+function gameNameKey(name: string): string {
+  let key = ''
+  for (let i = 0; i < name.length; i += 1) {
+    const ch = name[i]
+    const upper = ch.toUpperCase()
+    // 只接受 1:1 的大写映射（ß → SS 这类展开在 NTFS 里按原字符比较）
+    key += upper.length === 1 ? upper : ch
+  }
+  return key
+}
+
 function compareName(a: { name: string }, b: { name: string }): number {
-  return a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' })
+  const ka = gameNameKey(a.name)
+  const kb = gameNameKey(b.name)
+  return ka < kb ? -1 : ka > kb ? 1 : 0
 }
 
 function describeDirectoryError(error: unknown, folderName: string): string {
