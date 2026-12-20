@@ -110,7 +110,7 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
 </script>
 
 <template>
-  <BaseModal :open="libraryOpen" title="蓝图库" width="min(920px, 92vw)" @close="closeFactoryModal('library')">
+  <BaseModal :open="libraryOpen" title="蓝图库" width="min(1024px, 92vw)" @close="closeFactoryModal('library')">
     <div ref="rootEl" class="library" tabindex="-1">
       <!-- 顶部: 返回上一级 / 路径 / 重新选择文件夹 -->
       <div class="library-bar">
