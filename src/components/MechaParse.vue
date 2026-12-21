@@ -6,8 +6,10 @@ import {
   DEFAULT_MECHA_KEY,
   MECHA_HISTORY_LIMIT,
   attachMechaViewer,
+  authorizeMechaLibraryFolder,
   canRestoreMechaVisibility as canRestoreVisibility,
   clearMechaHistory,
+  closeMechaLibrary,
   saveMechaBlueprint,
   initMecha,
   loadDefaultMecha,
@@ -15,6 +17,12 @@ import {
   loadMechaHistoryItem,
   loadMechaSample,
   mecha,
+  mechaLibrary,
+  mechaLibraryEntries,
+  openMechaLibrary,
+  openMechaLibraryEntry,
+  pickMechaLibraryFolder,
+  reloadMechaLibrary,
   removeMechaHistoryItem,
   resetMechaView,
   restoreMechaVisibility,
@@ -25,6 +33,7 @@ import {
   toggleMechaBone,
   toggleMechaPart,
 } from '../stores/mecha'
+import type { MechaLibraryEntry } from '../stores/mecha'
 import type { BoneArmorData, MechaBlueprint } from '../mecha/mechaParser'
 import { MECHA_ARMOR, MECHA_MODEL, SAMPLE_MECHAS } from '../mecha/mechaAssets'
 import { MechaViewer } from '../mecha/MechaViewer'
@@ -39,6 +48,7 @@ import {
 } from '../mecha/mechaStats'
 import { itemName } from '../data/itemsData.js'
 import { iconUrl } from '../factory/icon/iconUrls'
+import { isDesktop } from '../stores/tool'
 
 const {
   assets,
@@ -60,6 +70,7 @@ const {
 const stageEl = ref<HTMLElement | null>(null)
 
 const dragOver = ref(false)
+/** 操作提示按最近一次指针类型切换 */
 const isTouchInput = ref(false)
 const MECHA_ACTIONS: { value: MechaAction; label: string }[] = [
   { value: 'default', label: '默认' },
@@ -194,6 +205,18 @@ function formatHistoryTime(ts: number): string {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+function stripMechaExt(name: string): string {
+  return name.replace(/\.mecha$/i, '')
+}
+
+function mechaLibraryEntryName(entry: MechaLibraryEntry): string {
+  return entry.mechaName || stripMechaExt(entry.name)
+}
+
+function mechaLibraryEntryTitle(entry: MechaLibraryEntry): string {
+  return `${mechaLibraryEntryName(entry)}（${entry.name}）\n点击加载到预览`
+}
+
 const scrollEl = ref<HTMLElement | null>(null)
 const canScrollUp = ref(false)
 const canScrollDown = ref(false)
@@ -220,12 +243,6 @@ function observeScrollContent() {
 // 内容高度变化后重新观察滚动区域
 watch([partsTab, blueprint, voxelBones], () => nextTick(observeScrollContent))
 
-let touchHintMq: MediaQueryList | null = null
-
-function onTouchHintMqChange(e: MediaQueryListEvent) {
-  isTouchInput.value = e.matches
-}
-
 function onPointerHintDown(e: PointerEvent) {
   if (e.pointerType === 'touch') isTouchInput.value = true
   else if (e.pointerType === 'mouse') isTouchInput.value = false
@@ -234,9 +251,6 @@ function onPointerHintDown(e: PointerEvent) {
 let viewerInstance: MechaViewer | null = null
 
 onMounted(async () => {
-  touchHintMq = window.matchMedia('(hover: none), (pointer: coarse)')
-  isTouchInput.value = touchHintMq.matches
-  touchHintMq.addEventListener('change', onTouchHintMqChange)
   window.addEventListener('pointerdown', onPointerHintDown, { passive: true })
   if (stageEl.value) {
     try {
@@ -248,15 +262,20 @@ onMounted(async () => {
     }
   }
   observeScrollContent()
+  if (isDesktop.value) openMechaLibrary()
   await initMecha()
 })
 
+watch(isDesktop, (desktop) => {
+  if (desktop) openMechaLibrary()
+  else closeMechaLibrary()
+})
+
 onBeforeUnmount(() => {
-  touchHintMq?.removeEventListener('change', onTouchHintMqChange)
-  touchHintMq = null
   window.removeEventListener('pointerdown', onPointerHintDown)
   edgeObserver?.disconnect()
   edgeObserver = null
+  closeMechaLibrary()
   attachMechaViewer(null)
   viewerInstance?.dispose()
   viewerInstance = null
@@ -492,6 +511,109 @@ onBeforeUnmount(() => {
           </template>
 
           <div v-if="blueprint" class="mecha-hint">点击条目可在右侧预览中显示 / 隐藏对应部件（仅本次预览，不改动文件）</div>
+        </PanelSection>
+
+        <PanelSection v-if="isDesktop" title="加载机甲蓝图">
+          <div class="mecha-lib-bar">
+            <span class="mecha-lib-folder">
+              {{ mechaLibrary.folder || '未选择文件夹' }}
+            </span>
+            <button
+              type="button"
+              class="btn-sm btn-ghost mecha-lib-btn"
+              :disabled="!mechaLibrary.folder || mechaLibrary.choosing || !!mechaLibrary.opening || mechaLibrary.phase === 'loading' || mechaLibrary.phase === 'probing'"
+              @click="reloadMechaLibrary"
+            >刷新</button>
+            <button
+              type="button"
+              class="btn-sm btn-ghost mecha-lib-btn"
+              :disabled="mechaLibrary.choosing || !!mechaLibrary.opening"
+              @click="pickMechaLibraryFolder"
+            >{{ mechaLibrary.choosing ? '选择中…' : mechaLibrary.folder ? '更换文件夹' : '选择文件夹' }}</button>
+          </div>
+
+          <div v-if="mechaLibrary.phase === 'probing'" class="mecha-empty">正在检查机甲蓝图文件夹…</div>
+          <div v-else-if="mechaLibrary.phase === 'loading'" class="mecha-empty">正在读取机甲蓝图…</div>
+          <div v-else-if="mechaLibrary.phase === 'empty'" class="mecha-lib-state">
+            <div class="mecha-lib-state-title">还没有选择机甲蓝图文件夹</div>
+            <div class="mecha-lib-state-desc">
+              选择游戏的机甲目录<br>默认在<strong>「文档\Dyson Sphere Program\Customize\Mecha」</strong>
+            </div>
+            <button
+              type="button"
+              class="btn-sm btn-primary"
+              :disabled="mechaLibrary.choosing"
+              @click="pickMechaLibraryFolder"
+            >{{ mechaLibrary.choosing ? '选择中…' : '选择机甲蓝图文件夹' }}</button>
+          </div>
+          <div v-else-if="mechaLibrary.phase === 'need-permission'" class="mecha-lib-state">
+            <div class="mecha-lib-state-title">{{ mechaLibrary.message || '需要访问文件夹的授权' }}</div>
+            <div class="mecha-lib-state-desc">浏览器需要你确认后才能读取文件夹里的机甲蓝图。</div>
+            <div class="mecha-lib-state-actions">
+              <button
+                type="button"
+                class="btn-sm btn-primary"
+                :disabled="mechaLibrary.choosing"
+                @click="authorizeMechaLibraryFolder"
+              >{{ mechaLibrary.choosing ? '请求中…' : '授权访问' }}</button>
+              <button
+                type="button"
+                class="btn-sm btn-ghost"
+                :disabled="mechaLibrary.choosing"
+                @click="pickMechaLibraryFolder"
+              >重新选择文件夹</button>
+            </div>
+          </div>
+          <div v-else-if="mechaLibrary.phase === 'unsupported'" class="mecha-lib-state">
+            <div class="mecha-lib-state-title">当前浏览器不支持访问本地文件夹</div>
+            <div class="mecha-lib-state-desc">{{ mechaLibrary.message || '请使用 Chrome 或 Edge 桌面版打开本页面。' }}</div>
+          </div>
+          <div v-else-if="mechaLibrary.phase === 'error'" class="mecha-lib-state">
+            <div class="mecha-lib-state-title">{{ mechaLibrary.message }}</div>
+            <div class="mecha-lib-state-actions">
+              <button
+                type="button"
+                class="btn-sm btn-primary"
+                :disabled="mechaLibrary.choosing"
+                @click="reloadMechaLibrary"
+              >重试</button>
+              <button
+                type="button"
+                class="btn-sm btn-ghost"
+                :disabled="mechaLibrary.choosing"
+                @click="pickMechaLibraryFolder"
+              >重新选择文件夹</button>
+            </div>
+          </div>
+          <div v-else-if="!mechaLibraryEntries.length" class="mecha-lib-state">
+            <div class="mecha-lib-state-title">这个文件夹里没有机甲蓝图</div>
+            <div class="mecha-lib-state-desc">
+              请选择游戏目录下的<br><strong>「文档\Dyson Sphere Program\Customize\Mecha」</strong>
+            </div>
+          </div>
+          <div v-else class="mecha-lib-grid">
+            <button
+              v-for="entry in mechaLibraryEntries"
+              :key="entry.name"
+              type="button"
+              class="mecha-lib-item"
+              :class="{ opening: mechaLibrary.opening === entry.name }"
+              :disabled="loading || mechaLibrary.choosing || (!!mechaLibrary.opening && mechaLibrary.opening !== entry.name)"
+              :title="mechaLibraryEntryTitle(entry)"
+              @click="openMechaLibraryEntry(entry)"
+            >
+              <span class="mecha-lib-thumb" :class="{ corrupt: entry.corrupt }">
+                <img v-if="entry.thumbnail" class="mecha-lib-img" :src="entry.thumbnail" draggable="false" />
+                <span v-else class="mecha-lib-thumb-text">
+                  {{ stripMechaExt(entry.name) }}
+                  <em v-if="entry.corrupt" class="mecha-lib-corrupt">已损坏</em>
+                </span>
+                <span v-if="mechaLibrary.opening === entry.name" class="mecha-lib-busy">加载中…</span>
+              </span>
+              <span class="mecha-lib-name">{{ mechaLibraryEntryName(entry) }}</span>
+              <span v-if="entry.mechaName" class="mecha-lib-file">{{ entry.name }}</span>
+            </button>
+          </div>
         </PanelSection>
       </div>
 
@@ -1147,6 +1269,188 @@ onBeforeUnmount(() => {
 .mecha-hint {
   font-size: 11px;
   line-height: 1.6;
+  color: var(--fg-muted);
+}
+
+/* ── 加载机甲蓝图（机甲蓝图文件夹） ── */
+.mecha-lib-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mecha-lib-folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.mecha-lib-btn {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.mecha-lib-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-xs);
+  text-align: center;
+}
+
+.mecha-lib-state-title {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.mecha-lib-state-desc {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--fg-muted);
+}
+
+.mecha-lib-state-desc strong {
+  font-weight: normal;
+  color: var(--fg-secondary);
+  word-break: break-all;
+}
+
+.mecha-lib-state-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mecha-lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  align-content: start;
+  align-items: start;
+}
+
+.mecha-lib-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mecha-lib-item:disabled {
+  cursor: default;
+}
+
+.mecha-lib-item.opening {
+  opacity: 0.72;
+}
+
+.mecha-lib-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 216 / 280;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-secondary);
+  transition: border-color 0.14s ease;
+}
+
+.mecha-lib-item:not(:disabled):hover .mecha-lib-thumb {
+  border-color: var(--accent);
+}
+
+.mecha-lib-thumb.corrupt {
+  filter: grayscale(0.8);
+  opacity: 0.6;
+}
+
+.mecha-lib-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mecha-lib-thumb-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--fg-muted);
+  text-align: center;
+  word-break: break-all;
+}
+
+.mecha-lib-corrupt {
+  font-style: normal;
+  color: var(--danger);
+}
+
+.mecha-lib-busy {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line-strong);
+  background: rgba(9, 14, 26, 0.85);
+  color: var(--fg);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mecha-lib-name {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.mecha-lib-item:not(:disabled):hover .mecha-lib-name {
+  color: var(--fg);
+}
+
+.mecha-lib-file {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
   color: var(--fg-muted);
 }
 

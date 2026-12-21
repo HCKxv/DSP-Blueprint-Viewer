@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
 import FactoryInfo from './FactoryInfo.vue'
 import FactorySelection from './FactorySelection.vue'
 import FactoryStats from './FactoryStats.vue'
@@ -18,25 +17,7 @@ import {
   openFactoryModal,
 } from '../../stores/factory'
 import { show } from '../../stores/toast'
-
-/** 电脑端（鼠标/触控板）才显示「蓝图库」按钮；触屏设备隐藏 */
-const isDesktop = ref(true)
-let coarsePointerMq: MediaQueryList | null = null
-
-function onCoarsePointerChange(e: MediaQueryListEvent) {
-  isDesktop.value = !e.matches
-}
-
-onMounted(() => {
-  coarsePointerMq = window.matchMedia('(hover: none), (pointer: coarse)')
-  isDesktop.value = !coarsePointerMq.matches
-  coarsePointerMq.addEventListener('change', onCoarsePointerChange)
-})
-
-onBeforeUnmount(() => {
-  coarsePointerMq?.removeEventListener('change', onCoarsePointerChange)
-  coarsePointerMq = null
-})
+import { isDesktop } from '../../stores/tool'
 
 /** 五档的图标在模板里，这里只要 value 与 label */
 const viewItems = [

@@ -1,6 +1,6 @@
-import { computed, markRaw, nextTick, reactive } from 'vue'
-import { createDefaultMechaBlueprint, parseMecha, serializeMecha } from '../mecha/mechaParser'
-import type { MechaBlueprint } from '../mecha/mechaParser'
+import { computed, markRaw, nextTick, reactive, ref } from 'vue'
+import { createDefaultMechaBlueprint, parseMecha, parseMechaHeader, serializeMecha } from '../mecha/mechaParser'
+import type { MechaBlueprint, MechaHeader } from '../mecha/mechaParser'
 import type { MechaAction, MechaViewer } from '../mecha/MechaViewer'
 import {
   MECHA_ARMOR,
@@ -12,6 +12,18 @@ import {
 import type { MechaAssets } from '../mecha/mechaAssets'
 import { displayMechaName } from '../mecha/mechaStats'
 import { saveAsBinary } from '../utils/download'
+import {
+  UNSUPPORTED_MESSAGE,
+  describeDirectoryError,
+  getDirectoryPicker,
+  listChildren,
+  loadStoredDirectoryHandle,
+  queryReadPermission,
+  requestReadPermission,
+  storeDirectoryHandle,
+} from '../utils/fsAccess'
+import { compareFileName } from '../utils/fileSort'
+import { mapLimit } from '../utils/mapLimit'
 import { show } from './toast'
 import {
   MECHA_HISTORY_LIMIT,
@@ -499,7 +511,7 @@ export async function saveMechaBlueprint() {
     const base = (mecha.label || bp.name || '伊卡洛斯').replace(/\.mecha$/i, '').trim() || '伊卡洛斯'
     const saved = await saveAsBinary(buffer, {
       suggestedName: `${base}.mecha`,
-      startIn: 'documents',
+      startIn: mechaLibraryRoot ?? 'documents',
       types: [{ description: '机甲蓝图', accept: { 'application/octet-stream': ['.mecha'] } }],
     })
     if (saved.error) throw new Error(saved.error)
@@ -521,4 +533,307 @@ export function resetMechaView() {
 
 export function setMechaPartsTab(tab: MechaPartsTab) {
   mecha.partsTab = tab
+}
+
+// ─────────────────────────────────────────────────────────────
+// 机甲蓝图文件夹
+// 通过浏览器的目录句柄授权（File System Access API）读取游戏机甲目录：
+//   - 目录下的 *.mecha 列成缩略图卡片（名称与缩略图只读文件头，不解析完整机甲）；
+//   - 目录句柄存进 IndexedDB，下次进入机甲工具直接取回；
+//   - 点击卡片加载到 3D 预览（与选择 / 拖入文件共用同一条加载链路）。
+// ─────────────────────────────────────────────────────────────
+
+/** 机甲蓝图文件夹的界面状态 */
+export type MechaLibraryPhase =
+  /** 还没选过机甲文件夹 */
+  | 'empty'
+  /** 正在检查已保存的文件夹授权 */
+  | 'probing'
+  /** 有句柄，但还没拿到读取授权 */
+  | 'need-permission'
+  /** 浏览器不支持 showDirectoryPicker */
+  | 'unsupported'
+  /** 正在读取当前目录 */
+  | 'loading'
+  /** 列表已就绪 */
+  | 'ready'
+  /** 读取目录失败 */
+  | 'error'
+
+/** 文件夹里的一个机甲蓝图（.mecha） */
+export interface MechaLibraryEntry {
+  /** 文件名（含 .mecha） */
+  name: string
+  /** 文件句柄（markRaw 过：Vue 代理后调它的方法会 Illegal invocation） */
+  handle: FileSystemFileHandle
+  /** 名称与缩略图是否已读完（读取失败也算读完） */
+  loaded: boolean
+  /** 文件头里的机甲名；为空表示未命名 */
+  mechaName: string
+  /** 文件头缩略图的 object URL；没有缩略图时为 '' */
+  thumbnail: string
+  /** 文件损坏或不是机甲蓝图 */
+  corrupt: boolean
+}
+
+export const mechaLibrary = reactive({
+  phase: 'probing' as MechaLibraryPhase,
+  /** 状态说明 / 错误文案 */
+  message: '',
+  /** 当前文件夹名（浏览器拿不到完整路径） */
+  folder: '',
+  /** 正在等文件夹选择框或授权框返回 */
+  choosing: false,
+  /** 正在读取的机甲文件名；null = 空闲 */
+  opening: null as string | null,
+})
+
+/** 当前文件夹里的机甲蓝图（顺序与游戏一致） */
+export const mechaLibraryEntries = ref<MechaLibraryEntry[]>([])
+
+const MECHA_LIBRARY_ROOT_KEY = 'mecha-library-root'
+const MECHA_LIBRARY_PICKER_ID = 'dsp-mecha-library'
+
+/** 列表只需要文件头：先只读开头一段，头部被截断时再读全文 */
+const MECHA_HEADER_SLICE_BYTES = 512 * 1024
+/** 同时读多少个文件的头部 */
+const MECHA_HEADER_CONCURRENCY = 8
+
+/** 根目录句柄（不响应式；句柄换没换看 phase / folder） */
+let mechaLibraryRoot: FileSystemDirectoryHandle | null = null
+/** 机甲工具是否正在显示 */
+let mechaLibraryActive = false
+/** 每次重读 / 离开工具都自增；异步结果回来时对不上就丢弃 */
+let mechaLibrarySeq = 0
+
+function invalidateMechaLibraryLoad(): number {
+  return ++mechaLibrarySeq
+}
+
+/** 这一轮异步工作是否还属于当前打开的机甲工具 / 当前目录 */
+function isMechaLibraryCurrent(token: number): boolean {
+  return token === mechaLibrarySeq && mechaLibraryActive
+}
+
+function applyMechaLibraryRoot(handle: FileSystemDirectoryHandle | null): void {
+  mechaLibraryRoot = handle ? markRaw(handle) : null
+  mechaLibrary.folder = mechaLibraryRoot?.name ?? ''
+}
+
+/** 释放缩略图 object URL 并清空列表 */
+function clearMechaLibraryEntries(): void {
+  for (const entry of mechaLibraryEntries.value) {
+    if (entry.thumbnail) URL.revokeObjectURL(entry.thumbnail)
+  }
+  mechaLibraryEntries.value = []
+}
+
+/** 进入机甲工具：探测已保存的文件夹并读取 */
+export function openMechaLibrary(): void {
+  mechaLibraryActive = true
+  mechaLibrary.opening = null
+  void probeMechaLibraryRoot()
+}
+
+/** 离开机甲工具：作废还在路上的异步结果并释放缩略图 */
+export function closeMechaLibrary(): void {
+  mechaLibraryActive = false
+  invalidateMechaLibraryLoad()
+  mechaLibrary.choosing = false
+  mechaLibrary.opening = null
+  mechaLibrary.phase = 'probing'
+  mechaLibrary.message = ''
+  clearMechaLibraryEntries()
+}
+
+/** 取回句柄 → 检查 / 请求授权 → 读当前目录 */
+async function probeMechaLibraryRoot(): Promise<void> {
+  const token = invalidateMechaLibraryLoad()
+  mechaLibrary.choosing = false
+  mechaLibrary.message = ''
+  if (!getDirectoryPicker()) {
+    mechaLibrary.phase = 'unsupported'
+    mechaLibrary.message = UNSUPPORTED_MESSAGE
+    return
+  }
+  if (!mechaLibraryRoot) {
+    mechaLibrary.phase = 'probing'
+    const stored = await loadStoredDirectoryHandle(MECHA_LIBRARY_ROOT_KEY)
+    if (!isMechaLibraryCurrent(token)) return
+    applyMechaLibraryRoot(stored)
+  }
+  if (!mechaLibraryRoot) {
+    mechaLibrary.phase = 'empty'
+    clearMechaLibraryEntries()
+    return
+  }
+
+  const permission = await queryReadPermission(mechaLibraryRoot)
+  if (!isMechaLibraryCurrent(token)) return
+  if (permission === 'granted') {
+    await loadMechaLibraryDirectory(token)
+    return
+  }
+  // 授权过期：尽量借这次用户手势直接弹浏览器授权框；弹不出来就出「授权访问」按钮
+  const requested = await requestReadPermission(mechaLibraryRoot)
+  if (!isMechaLibraryCurrent(token)) return
+  if (requested === 'granted') {
+    await loadMechaLibraryDirectory(token)
+    return
+  }
+  mechaLibrary.phase = 'need-permission'
+  mechaLibrary.message = `需要访问文件夹「${mechaLibraryRoot.name}」的授权`
+}
+
+/** 「授权访问」按钮：重新向浏览器请求读取授权 */
+export async function authorizeMechaLibraryFolder(): Promise<void> {
+  if (mechaLibrary.choosing || mechaLibrary.opening) return
+  const handle = mechaLibraryRoot
+  if (!handle) {
+    mechaLibrary.phase = 'empty'
+    return
+  }
+  const token = invalidateMechaLibraryLoad()
+  mechaLibrary.choosing = true
+  const permission = await requestReadPermission(handle)
+  mechaLibrary.choosing = false
+  if (!isMechaLibraryCurrent(token)) return
+  if (permission !== 'granted') {
+    mechaLibrary.phase = 'need-permission'
+    mechaLibrary.message = '没有获得访问授权，可以再试一次，或重新选择文件夹'
+    return
+  }
+  await loadMechaLibraryDirectory(token)
+}
+
+/** 「选择文件夹」/「更换文件夹」：弹目录选择框（必须在用户手势里） */
+export async function pickMechaLibraryFolder(): Promise<void> {
+  if (mechaLibrary.choosing || mechaLibrary.opening) return
+  const picker = getDirectoryPicker()
+  if (!picker) {
+    mechaLibrary.phase = 'unsupported'
+    mechaLibrary.message = UNSUPPORTED_MESSAGE
+    return
+  }
+  // 记下弹选择框前的轮次：弹框期间切换了工具的话，选完的结果不能再改当前界面
+  const startedAt = mechaLibrarySeq
+  mechaLibrary.choosing = true
+  let picked: FileSystemDirectoryHandle
+  try {
+    picked = await picker({ id: MECHA_LIBRARY_PICKER_ID, mode: 'read', startIn: 'documents' })
+  } catch (error) {
+    if ((error as Error)?.name === 'AbortError') return // 用户取消：保持原状态
+    show(`选择文件夹失败：${(error as Error)?.message || error}`)
+    return
+  } finally {
+    mechaLibrary.choosing = false
+  }
+  if (!picked || startedAt !== mechaLibrarySeq) return
+  const token = invalidateMechaLibraryLoad()
+  applyMechaLibraryRoot(picked)
+  mechaLibrary.message = ''
+  void storeDirectoryHandle(MECHA_LIBRARY_ROOT_KEY, picked)
+  if (!isMechaLibraryCurrent(token)) return
+  await loadMechaLibraryDirectory(token)
+}
+
+/** 「刷新」/「重试」：重新读取当前文件夹 */
+export async function reloadMechaLibrary(): Promise<void> {
+  if (!mechaLibraryActive || mechaLibrary.choosing || mechaLibrary.opening) return
+  const handle = mechaLibraryRoot
+  if (!handle) return
+  const token = invalidateMechaLibraryLoad()
+  let permission = await queryReadPermission(handle)
+  if (!isMechaLibraryCurrent(token)) return
+  if (permission !== 'granted') permission = await requestReadPermission(handle)
+  if (!isMechaLibraryCurrent(token)) return
+  if (permission !== 'granted') {
+    mechaLibrary.phase = 'need-permission'
+    mechaLibrary.message = `需要访问文件夹「${handle.name}」的授权`
+    return
+  }
+  await loadMechaLibraryDirectory(token)
+}
+
+async function loadMechaLibraryDirectory(token: number): Promise<void> {
+  const dir = mechaLibraryRoot
+  if (!dir) return
+  mechaLibrary.phase = 'loading'
+  mechaLibrary.message = ''
+  clearMechaLibraryEntries()
+
+  let children: FileSystemHandle[]
+  try {
+    children = await listChildren(dir)
+  } catch (error) {
+    if (!isMechaLibraryCurrent(token)) return
+    mechaLibrary.phase = 'error'
+    mechaLibrary.message = describeDirectoryError(error, dir.name)
+    return
+  }
+  if (!isMechaLibraryCurrent(token)) return
+
+  const files = children
+    .filter((child): child is FileSystemFileHandle => child.kind === 'file' && /\.mecha$/i.test(child.name))
+    .sort(compareFileName)
+
+  mechaLibraryEntries.value = files.map((handle): MechaLibraryEntry => ({
+    name: handle.name,
+    handle: markRaw(handle),
+    loaded: false,
+    mechaName: '',
+    thumbnail: '',
+    corrupt: false,
+  }))
+  mechaLibrary.phase = 'ready'
+
+  // 名称与缩略图并发读取；拿 reactive 代理来改字段，界面才会跟着更新
+  const list = mechaLibraryEntries.value
+  await mapLimit(list, MECHA_HEADER_CONCURRENCY, async (entry) => {
+    if (!isMechaLibraryCurrent(token)) return
+    await readMechaLibraryEntryHeader(entry, token)
+    if (!isMechaLibraryCurrent(token)) return
+    entry.loaded = true
+  })
+}
+
+async function readMechaLibraryHeaderFile(file: File): Promise<MechaHeader> {
+  if (file.size <= MECHA_HEADER_SLICE_BYTES) return parseMechaHeader(await file.arrayBuffer())
+  try {
+    return parseMechaHeader(await file.slice(0, MECHA_HEADER_SLICE_BYTES).arrayBuffer())
+  } catch (error) {
+    if ((error as Error)?.message !== '文件数据不完整') throw error
+    return parseMechaHeader(await file.arrayBuffer())
+  }
+}
+
+async function readMechaLibraryEntryHeader(entry: MechaLibraryEntry, token: number): Promise<void> {
+  try {
+    const file = await (entry.handle as FileSystemFileHandle).getFile()
+    const header = await readMechaLibraryHeaderFile(file)
+    if (!isMechaLibraryCurrent(token)) return
+    if (header.thumbnail?.length) {
+      entry.thumbnail = URL.createObjectURL(new Blob([new Uint8Array(header.thumbnail)], { type: 'image/png' }))
+    }
+    entry.mechaName = header.name.trim()
+  } catch {
+    if (!isMechaLibraryCurrent(token)) return
+    entry.corrupt = true
+  }
+}
+
+/** 点击卡片：读取选中的机甲蓝图并加载到预览 */
+export async function openMechaLibraryEntry(entry: MechaLibraryEntry): Promise<void> {
+  if (mechaLibrary.opening || mechaLibrary.choosing || mecha.loading) return
+  const token = mechaLibrarySeq
+  mechaLibrary.opening = entry.name
+  try {
+    const file = await (entry.handle as FileSystemFileHandle).getFile()
+    if (token !== mechaLibrarySeq || !mechaLibraryActive) return
+    await loadMechaFile(file)
+  } catch (error) {
+    if (token === mechaLibrarySeq && mechaLibraryActive) show(`读取文件失败：\n${(error as Error)?.message || error}`)
+  } finally {
+    if (token === mechaLibrarySeq) mechaLibrary.opening = null
+  }
 }

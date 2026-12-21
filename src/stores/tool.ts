@@ -58,4 +58,15 @@ export function switchTool(value: string): void {
   if (found) activeToolRef.value = found.id
 }
 
+// 电脑端（鼠标/触控板）设备判定
+const coarsePointerMq = window.matchMedia('(hover: none), (pointer: coarse)')
+const isDesktopRef = ref(!coarsePointerMq.matches)
+
+coarsePointerMq.addEventListener('change', (e) => {
+  isDesktopRef.value = !e.matches
+})
+
+/** 是否电脑端（只读） */
+export const isDesktop = computed(() => isDesktopRef.value)
+
 export const experimentalFeatures = new URLSearchParams(window.location.search).get('mode') === 'exp'

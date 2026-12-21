@@ -241,8 +241,14 @@ function parseBoneArmor(r: Reader, boneId: number): BoneArmorData {
   }
 }
 
-export function parseMecha(buffer: ArrayBuffer): MechaBlueprint {
-  const r = new Reader(buffer)
+export interface MechaHeader {
+  name: string
+  description: string
+  thumbnail: Uint8Array | null
+}
+
+/** 读取文件头（签名、版本、名称 / 描述 / 缩略图） */
+function readMechaHeader(r: Reader): MechaHeader {
   const sig = r.string()
   if (sig !== 'DSPMechaAppearance') {
     throw new Error(sig.startsWith('DSP') ? `不是机甲蓝图文件（${sig}）` : '不是有效的 .mecha 文件')
@@ -264,6 +270,17 @@ export function parseMecha(buffer: ArrayBuffer): MechaBlueprint {
       thumbnail = r.bytes(thumbLen).slice()
     }
   }
+  return { name, description, thumbnail }
+}
+
+/** 只解析 .mecha 文件头（名称 / 描述 / 缩略图），用于列表预览 */
+export function parseMechaHeader(buffer: ArrayBuffer): MechaHeader {
+  return readMechaHeader(new Reader(buffer))
+}
+
+export function parseMecha(buffer: ArrayBuffer): MechaBlueprint {
+  const r = new Reader(buffer)
+  const { name, description, thumbnail } = readMechaHeader(r)
   const mainCount = r.i32()
   if (mainCount < 0 || mainCount > 1024) throw new Error('颜色数量异常')
   const mainColors: RGBA[] = DEFAULT_MAIN_COLORS.map((c) => [...c] as RGBA)

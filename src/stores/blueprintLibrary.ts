@@ -11,8 +11,18 @@ import { parseBlueprintHeader } from '../blueprint/factory/factoryParser.js'
 import { parseBookHeader } from '../blueprint/factory/bookHeader.js'
 import { activeFactoryModal, closeFactoryModal, loadBlueprintText, setLibraryFolderHandle } from './factory'
 import { show } from './toast'
-import { idbGet, idbWrite } from '../utils/idb'
-import type { IdbConfig } from '../utils/idb'
+import {
+  UNSUPPORTED_MESSAGE,
+  describeDirectoryError,
+  getDirectoryPicker,
+  listChildren,
+  loadStoredDirectoryHandle,
+  queryReadPermission,
+  requestReadPermission,
+  storeDirectoryHandle,
+} from '../utils/fsAccess'
+import { compareFileName } from '../utils/fileSort'
+import { mapLimit } from '../utils/mapLimit'
 
 /** 蓝图库弹窗状态 */
 export type LibraryPhase =
@@ -115,29 +125,7 @@ function isCurrent(token: number): boolean {
 // 句柄持久化（IndexedDB）
 // ─────────────────────────────────────────────────────────────
 
-const LIBRARY_DB: IdbConfig = {
-  dbName: 'dsp-blueprint-viewer',
-  version: 1,
-  storeName: 'file-handles',
-}
 const ROOT_KEY = 'blueprint-library-root'
-
-async function loadStoredRoot(): Promise<FileSystemDirectoryHandle | null> {
-  try {
-    return (await idbGet<FileSystemDirectoryHandle>(LIBRARY_DB, ROOT_KEY)) ?? null
-  } catch {
-    return null
-  }
-}
-
-/** 把根目录句柄存进 IndexedDB；存不了（隐私模式等）只影响下次打开，不影响本次使用 */
-async function storeRoot(handle: FileSystemDirectoryHandle): Promise<void> {
-  try {
-    await idbWrite(LIBRARY_DB, (store) => store.put(handle, ROOT_KEY))
-  } catch {
-    /* 持久化失败不提示：本次仍用内存里的句柄 */
-  }
-}
 
 /** 换根目录句柄并同步给工厂 */
 function applyRootHandle(handle: FileSystemDirectoryHandle | null): void {
@@ -146,57 +134,9 @@ function applyRootHandle(handle: FileSystemDirectoryHandle | null): void {
 }
 
 // 启动时取回上次的蓝图文件夹并同步给工厂
-void loadStoredRoot().then((stored) => {
+void loadStoredDirectoryHandle(ROOT_KEY).then((stored) => {
   if (stored && !rootHandle) applyRootHandle(stored)
 })
-
-// ─────────────────────────────────────────────────────────────
-// 权限
-// ─────────────────────────────────────────────────────────────
-
-type ReadMode = { mode: 'read' }
-type PermissionHandle = FileSystemDirectoryHandle & {
-  queryPermission?: (descriptor: ReadMode) => Promise<PermissionState>
-  requestPermission?: (descriptor: ReadMode) => Promise<PermissionState>
-}
-
-async function queryReadPermission(handle: FileSystemDirectoryHandle): Promise<PermissionState> {
-  const query = (handle as PermissionHandle).queryPermission
-  if (typeof query !== 'function') return 'granted'
-  try {
-    return await query.call(handle, { mode: 'read' })
-  } catch {
-    return 'prompt'
-  }
-}
-
-/** 请求授权：必须在用户手势里调用；没有手势时浏览器会拒绝，返回 denied 让界面出「授权访问」按钮 */
-async function requestReadPermission(handle: FileSystemDirectoryHandle): Promise<PermissionState> {
-  const request = (handle as PermissionHandle).requestPermission
-  if (typeof request !== 'function') return 'granted'
-  try {
-    return await request.call(handle, { mode: 'read' })
-  } catch {
-    return 'denied'
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// 目录选择
-// ─────────────────────────────────────────────────────────────
-
-type DirectoryPicker = (options?: {
-  id?: string
-  mode?: 'read' | 'readwrite'
-  startIn?: FileSystemHandle | string
-}) => Promise<FileSystemDirectoryHandle>
-
-function getDirectoryPicker(): DirectoryPicker | null {
-  const picker = (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker
-  return typeof picker === 'function' ? (picker as DirectoryPicker) : null
-}
-
-const UNSUPPORTED_MESSAGE = '当前浏览器不支持访问本地文件夹，请使用 Chrome 或 Edge 桌面版打开本页面'
 
 // ─────────────────────────────────────────────────────────────
 // 弹窗生命周期
@@ -230,7 +170,7 @@ async function probeSavedRoot(): Promise<void> {
   }
   if (!rootHandle) {
     library.phase = 'probing'
-    const stored = await loadStoredRoot()
+    const stored = await loadStoredDirectoryHandle(ROOT_KEY)
     if (!isCurrent(token)) return
     applyRootHandle(stored)
   }
@@ -312,7 +252,7 @@ export async function pickLibraryFolder(): Promise<void> {
   libraryEntries.value = []
   library.selected = ''
   library.message = ''
-  void storeRoot(rootHandle)
+  void storeDirectoryHandle(ROOT_KEY, picked)
   if (!isCurrent(token)) return
   await loadDirectory(token)
 }
@@ -407,50 +347,6 @@ export async function libraryOpenEntry(entry: LibraryEntry): Promise<void> {
 // 读当前目录
 // ─────────────────────────────────────────────────────────────
 
-/** 蓝图库的排序与游戏一致 */
-function gameNameKey(name: string): string {
-  let key = ''
-  for (let i = 0; i < name.length; i += 1) {
-    const ch = name[i]
-    const upper = ch.toUpperCase()
-    // 只接受 1:1 的大写映射（ß → SS 这类展开在 NTFS 里按原字符比较）
-    key += upper.length === 1 ? upper : ch
-  }
-  return key
-}
-
-function compareName(a: { name: string }, b: { name: string }): number {
-  const ka = gameNameKey(a.name)
-  const kb = gameNameKey(b.name)
-  return ka < kb ? -1 : ka > kb ? 1 : 0
-}
-
-function describeDirectoryError(error: unknown, folderName: string): string {
-  const name = (error as Error)?.name
-  if (name === 'NotFoundError') return `找不到文件夹「${folderName}」，它可能已被移动或删除`
-  if (name === 'NotAllowedError' || name === 'SecurityError') return `没有读取文件夹「${folderName}」的权限`
-  return `读取文件夹「${folderName}」失败：${(error as Error)?.message || error}`
-}
-
-/** 遍历目录条目（TS 自带的 DOM 类型还没收 values / entries 这两个异步迭代方法） */
-type IterableDirectoryHandle = FileSystemDirectoryHandle & {
-  values?: () => AsyncIterableIterator<FileSystemHandle>
-  entries?: () => AsyncIterableIterator<[string, FileSystemHandle]>
-}
-
-async function listChildren(dir: FileSystemDirectoryHandle): Promise<FileSystemHandle[]> {
-  const handle = dir as IterableDirectoryHandle
-  const children: FileSystemHandle[] = []
-  if (typeof handle.values === 'function') {
-    for await (const child of handle.values()) children.push(child)
-  } else if (typeof handle.entries === 'function') {
-    for await (const [, child] of handle.entries()) children.push(child)
-  } else {
-    throw new Error('当前浏览器不支持遍历文件夹')
-  }
-  return children
-}
-
 async function loadDirectory(token: number): Promise<void> {
   const dir = libraryPath.value[libraryPath.value.length - 1]
   if (!dir) return
@@ -470,13 +366,13 @@ async function loadDirectory(token: number): Promise<void> {
   }
   if (!isCurrent(token)) return
 
-  // 先是全部子目录（蓝图集），再是 *.txt（蓝图）；同组按名字排
+  // 先是全部子目录（蓝图集），再是 *.txt（蓝图）；同组按名字排（顺序与游戏一致）
   const folders = children
     .filter((child): child is FileSystemDirectoryHandle => child.kind === 'directory')
-    .sort(compareName)
+    .sort(compareFileName)
   const files = children
     .filter((child): child is FileSystemFileHandle => child.kind === 'file' && /\.txt$/i.test(child.name))
-    .sort(compareName)
+    .sort(compareFileName)
 
   libraryEntries.value = [
     ...folders.map((handle): LibraryEntry => ({
@@ -547,19 +443,4 @@ async function readFolderHeader(entry: LibraryEntry): Promise<void> {
   } catch {
     entry.header = null
   }
-}
-
-/** 并发执行 worker，同时最多 limit 个（顺序不保证） */
-async function mapLimit<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
-  if (!items.length) return
-  let next = 0
-  const run = async (): Promise<void> => {
-    for (;;) {
-      const index = next++
-      if (index >= items.length) return
-      await worker(items[index])
-    }
-  }
-  const lanes = Math.min(limit, items.length)
-  await Promise.all(Array.from({ length: lanes }, () => run()))
 }
