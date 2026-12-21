@@ -73,6 +73,7 @@ textarea::-webkit-scrollbar,
 .col::-webkit-scrollbar,
 .scroll-y::-webkit-scrollbar,
 .mecha-history-list::-webkit-scrollbar,
+.record-list::-webkit-scrollbar,
 .icon-picker::-webkit-scrollbar,
 .icon-picker-grid::-webkit-scrollbar {
   width: 4px;
@@ -82,6 +83,7 @@ textarea::-webkit-scrollbar-thumb,
 .col::-webkit-scrollbar-thumb,
 .scroll-y::-webkit-scrollbar-thumb,
 .mecha-history-list::-webkit-scrollbar-thumb,
+.record-list::-webkit-scrollbar-thumb,
 .icon-picker::-webkit-scrollbar-thumb,
 .icon-picker-grid::-webkit-scrollbar-thumb {
   background: #334;
@@ -92,6 +94,7 @@ textarea::-webkit-scrollbar-thumb:hover,
 .col::-webkit-scrollbar-thumb:hover,
 .scroll-y::-webkit-scrollbar-thumb:hover,
 .mecha-history-list::-webkit-scrollbar-thumb:hover,
+.record-list::-webkit-scrollbar-thumb:hover,
 .icon-picker::-webkit-scrollbar-thumb:hover,
 .icon-picker-grid::-webkit-scrollbar-thumb:hover {
   background: #456;

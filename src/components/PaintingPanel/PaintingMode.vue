@@ -3,6 +3,7 @@ import {
   painting,
   PAINT_MODES,
   availableProjModes,
+  setPaintMode,
 } from '../../stores/painting'
 
 // 模式选择: 生成模式（戴森球蓝图 / 地基蓝图）+ 投影模式
@@ -21,7 +22,7 @@ import {
           type="button"
           class="mode-card"
           :class="{ active: painting.paintMode === m.value }"
-          @click="painting.paintMode = m.value"
+          @click="setPaintMode(m.value)"
         >
           <span class="mode-icon" v-html="m.icon"></span>
           <span class="mode-label">{{ m.label }}</span>

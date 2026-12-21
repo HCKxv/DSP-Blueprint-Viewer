@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-defineProps<{ title: string }>()
+const props = withDefaults(defineProps<{
+  title: string
+  /** 初始是否折叠（默认展开） */
+  defaultCollapsed?: boolean
+}>(), {
+  defaultCollapsed: false,
+})
 
-// 默认展开
-const collapsed = ref(false)
+const collapsed = ref(props.defaultCollapsed)
 </script>
 
 <template>

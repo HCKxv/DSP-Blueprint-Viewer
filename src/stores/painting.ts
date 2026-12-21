@@ -12,6 +12,7 @@ import { createPlanetGrid, DEFAULT_PLANET_RADIUS } from '../grid/planetGrid.js'
 import { forgetImage, loadImage } from '../painting/imageLoader.js'
 import { imageAspectError } from '../painting/imageLimits.js'
 import { buildFoundationBlueprint } from '../painting/foundationBlueprint.js'
+import { idbGetAll, idbWrite, type IdbConfig } from '../utils/idb'
 // 投影模式图标: 用 ?raw 取内联 SVG，靠 currentColor 跟随卡片的选中态变色
 import hemisphereIcon from '../assets/hemisphere.svg?raw'
 import equirectIcon from '../assets/equirect.svg?raw'
@@ -271,14 +272,19 @@ watch(
   saveSettings,
 )
 
-// 切换生成模式: 参数整份换掉，再保证投影模式在当前列表里可用
-watch(() => painting.paintMode, (paintMode, prev) => {
-  if (prev) Object.assign(paramsByPaintMode[prev], collectParams())
+/**
+ * 切换生成模式: 参数整份换掉，再保证投影模式在当前列表里可用
+ * 换模式前必须先把当前参数收进旧模式那一份，所以不要直接改 painting.paintMode
+ */
+export function setPaintMode(paintMode: PaintMode) {
+  const prev = painting.paintMode
+  if (paintMode === prev) return
+  Object.assign(paramsByPaintMode[prev], collectParams())
+  painting.paintMode = paintMode
   applyParams(paramsByPaintMode[paintMode])
   const modes = projModesOf(paintMode)
   if (!modes.some((m) => m.value === painting.projMode)) painting.projMode = modes[0].value
-  saveSettings()
-})
+}
 
 // ─────────────────────────────────────────────────────────────
 // 派生数据
@@ -287,6 +293,11 @@ watch(() => painting.paintMode, (paintMode, prev) => {
 /** 当前投影模式信息（在当前生成模式可用的那组里找） */
 export const currentMode = computed(
   () => availableProjModes.value.find((m) => m.value === painting.projMode) ?? availableProjModes.value[0],
+)
+
+/** 当前生成模式信息 */
+export const currentPaintMode = computed(
+  () => PAINT_MODES.find((m) => m.value === painting.paintMode) ?? PAINT_MODES[0],
 )
 
 /**
@@ -385,17 +396,20 @@ const selectedBase = computed(
 // 动作
 // ─────────────────────────────────────────────────────────────
 
+/** 当前输入图片的原始数据（保存记录时写进 IndexedDB；不放 reactive，避免代理 File / Blob） */
+let imageBlob: Blob | null = null
+
+export function currentImageBlob(): Blob | null {
+  return imageBlob
+}
+
 /**
- * 载入图片文件（本地文件 / 拖放）
+ * 校验并应用一张图片（选择文件 / 拖放 / 复现保存记录共用）
  * 长宽比超出 4:1 的图直接拒绝（见 imageLimits.js），此时保留原来那张图
  */
-export async function loadImageFile(file: File) {
-  if (!file.type.startsWith('image/')) {
-    return { ok: false as const, message: '请选择图片文件（PNG / JPG / WebP / GIF）' }
-  }
-
+async function applyImageBlob(blob: Blob, name: string) {
   painting.imageLoading = true
-  const url = URL.createObjectURL(file)
+  const url = URL.createObjectURL(blob)
   let size: { w: number, h: number } | null = null
   try {
     const img = await loadImage(url)
@@ -421,17 +435,32 @@ export async function loadImageFile(file: File) {
 
   // 新图替换旧图: 上一张的 objectURL 和解码结果都放掉
   dropImage(painting.imageUrl)
+  imageBlob = blob
   painting.imageUrl = url
-  painting.imageName = file.name
+  painting.imageName = name
   painting.imageWidth = size.w
   painting.imageHeight = size.h
   painting.imageLoading = false
   return { ok: true as const }
 }
 
+/** 载入图片文件（本地文件 / 拖放） */
+export async function loadImageFile(file: File) {
+  if (!file.type.startsWith('image/')) {
+    return { ok: false as const, message: '请选择图片文件（PNG / JPG / WebP / GIF）' }
+  }
+  return applyImageBlob(file, file.name)
+}
+
+/** 复现保存记录: 用记录里的图片原始数据恢复输入图片 */
+export function loadImageBlob(blob: Blob, name: string) {
+  return applyImageBlob(blob, name)
+}
+
 /** 清空已载入的图片 */
 export function clearImage() {
   dropImage(painting.imageUrl)
+  imageBlob = null
   painting.imageUrl = ''
   painting.imageName = ''
   painting.imageWidth = 0
@@ -474,6 +503,287 @@ export function resetPaintParams() {
   for (const k of currentResetScope()) {
     (painting as Record<string, unknown>)[k] = PAINT_PARAM_DEFAULTS[k]
   }
+}
+
+// ─────────────────────────────────────────────────────────────
+// 保存记录: 输入图片 + 完整生成配置（IndexedDB 持久化）
+// ─────────────────────────────────────────────────────────────
+
+/** 一条保存记录里的生成配置: 图片之外的生成状态全部收在这里，用来复现同一次彩绘 */
+export interface PaintingConfigSnapshot {
+  paintMode: PaintMode
+  projModeByPaintMode: Record<PaintMode, ProjMode>
+  /** 两个生成模式各自的参数（当前模式取实时值，另一份取出存档） */
+  paramsByPaintMode: Record<PaintMode, Record<string, unknown>>
+  baseId: string
+  /** 基底是导入蓝图时的数据；用内置基底时为 null */
+  importedBase: { label: string, blueprint: any, info: any } | null
+}
+
+/** 采集当前完整生成配置 */
+export function snapshotPaintingConfig(): PaintingConfigSnapshot {
+  const params = {} as Record<PaintMode, Record<string, unknown>>
+  for (const mode of PAINT_MODE_KEYS) {
+    params[mode] = mode === painting.paintMode ? collectParams() : { ...paramsByPaintMode[mode] }
+  }
+  return {
+    paintMode: painting.paintMode,
+    projModeByPaintMode: { ...painting.projModeByPaintMode },
+    paramsByPaintMode: params,
+    baseId: painting.baseId,
+    importedBase: painting.baseId === 'imported' && importedBase.value
+      ? {
+        label: importedBase.value.label,
+        blueprint: importedBase.value.blueprint,
+        info: importedBase.value.info,
+      }
+      : null,
+  }
+}
+
+/** 应用保存的生成配置（缺字段 / 非法值回落默认；不动图片） */
+export function applyPaintingConfig(config: PaintingConfigSnapshot) {
+  if (config.importedBase) {
+    importedBase.value = {
+      id: 'imported',
+      label: config.importedBase.label,
+      blueprint: config.importedBase.blueprint,
+      info: config.importedBase.info,
+    }
+  }
+
+  // 两个模式各自的参数整份写回
+  for (const mode of PAINT_MODE_KEYS) {
+    const saved = config.paramsByPaintMode?.[mode] ?? {}
+    const target = paramsByPaintMode[mode]
+    for (const k of PAINT_PARAM_KEYS) {
+      target[k] = saved[k] !== undefined ? saved[k] : PAINT_PARAM_DEFAULTS[k]
+    }
+  }
+
+  // 投影模式: 只认该生成模式可用的那组，非法值回落到第一个
+  for (const mode of PAINT_MODE_KEYS) {
+    const modes = projModesOf(mode)
+    const saved = config.projModeByPaintMode?.[mode]
+    painting.projModeByPaintMode[mode] = modes.some((m) => m.value === saved) ? saved : modes[0].value
+  }
+
+  painting.paintMode = PAINT_MODE_KEYS.includes(config.paintMode) ? config.paintMode : PAINT_MODE_KEYS[0]
+  applyParams(paramsByPaintMode[painting.paintMode])
+
+  // 用导入基底的记录必须带着那份蓝图才认，否则回落到内置基底
+  const baseId = config.baseId === 'imported' && config.importedBase ? 'imported' : config.baseId
+  painting.baseId = baseOptions.value.some((b) => b.id === baseId) ? baseId : BUILTIN_BASES[0].id
+}
+
+/** 配置的「生成模式 · 投影模式」摘要（保存记录列表用） */
+export function paintConfigSummary(config: Pick<PaintingConfigSnapshot, 'paintMode' | 'projModeByPaintMode'>): string {
+  const paint = PAINT_MODES.find((m) => m.value === config.paintMode) ?? PAINT_MODES[0]
+  const proj = projModesOf(paint.value).find((m) => m.value === config.projModeByPaintMode?.[paint.value])
+  return proj ? `${paint.label} · ${proj.label}` : paint.label
+}
+
+// ── IndexedDB 读写 ──
+
+const RECORD_DB: IdbConfig = {
+  dbName: 'dyson-paint-records',
+  version: 1,
+  storeName: 'records',
+  keyPath: 'id',
+}
+
+/** 一条保存记录: 输入图片 + 生成配置 */
+interface PaintingRecord {
+  id: string
+  /** 保存时输入的名字 */
+  name: string
+  /** 保存时间戳 */
+  createdAt: number
+  /** 输入图片原始数据 */
+  image: Blob
+  imageName: string
+  /** 生成配置 */
+  config: PaintingConfigSnapshot
+}
+
+function isValidRecord(value: unknown): value is PaintingRecord {
+  if (!value || typeof value !== 'object') return false
+  const record = value as Partial<PaintingRecord>
+  return (
+    typeof record.id === 'string' &&
+    typeof record.name === 'string' &&
+    typeof record.createdAt === 'number' &&
+    record.image instanceof Blob &&
+    typeof record.imageName === 'string' &&
+    !!record.config &&
+    typeof record.config === 'object'
+  )
+}
+
+/** 读取全部保存记录（按保存时间倒序） */
+async function readPaintingRecords(): Promise<PaintingRecord[]> {
+  const list = await idbGetAll<unknown>(RECORD_DB)
+  return list.filter(isValidRecord).sort((a, b) => b.createdAt - a.createdAt)
+}
+
+function writePaintingRecord(record: PaintingRecord): Promise<void> {
+  return idbWrite(RECORD_DB, (store) => { store.put(record) })
+}
+
+function deletePaintingRecord(id: string): Promise<void> {
+  return idbWrite(RECORD_DB, (store) => { store.delete(id) })
+}
+
+// ── 列表状态与动作 ──
+
+export interface PaintingRecordItem {
+  id: string
+  name: string
+  createdAt: number
+  /** 列表缩略图地址（blob URL） */
+  previewUrl: string
+  /** 生成模式 · 投影模式 */
+  summary: string
+}
+
+export interface PaintingRecordResult {
+  ok: boolean
+  message: string
+}
+
+/** 保存记录条数上限 */
+export const PAINT_RECORD_LIMIT = 10
+
+export const paintingRecords = reactive({
+  /** 是否已成功读完 IndexedDB */
+  loaded: false,
+  loading: false,
+  /** 读取失败的原因 */
+  error: '',
+  /** 按保存时间倒序 */
+  items: [] as PaintingRecordItem[],
+  /** 正在复现的记录 id；空 = 空闲 */
+  busyId: '',
+})
+
+/** 原始记录（含图片 Blob 与完整配置；不进响应式） */
+const recordMap = new Map<string, PaintingRecord>()
+let recordLoadPromise: Promise<void> | null = null
+
+function itemOf(record: PaintingRecord): PaintingRecordItem {
+  return {
+    id: record.id,
+    name: record.name,
+    createdAt: record.createdAt,
+    previewUrl: URL.createObjectURL(record.image),
+    summary: paintConfigSummary(record.config),
+  }
+}
+
+function createRecordId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/** 读取全部保存记录（成功一次后不再重复读） */
+export function loadPaintingRecords(): Promise<void> {
+  if (paintingRecords.loaded) return Promise.resolve()
+  if (!recordLoadPromise) {
+    paintingRecords.loading = true
+    recordLoadPromise = (async () => {
+      try {
+        const list = await readPaintingRecords()
+        const items: PaintingRecordItem[] = []
+        for (const record of list) {
+          recordMap.set(record.id, record)
+          items.push(itemOf(record))
+        }
+        paintingRecords.items = items
+        paintingRecords.loaded = true
+        paintingRecords.error = ''
+      } catch (error) {
+        paintingRecords.error = `读取保存记录失败：${(error as Error)?.message || error}`
+      } finally {
+        paintingRecords.loading = false
+        recordLoadPromise = null
+      }
+    })()
+  }
+  return recordLoadPromise
+}
+
+/** 保存当前的输入图片与生成配置；名字必填 */
+export async function savePaintingRecord(rawName: string): Promise<PaintingRecordResult> {
+  const name = rawName.trim()
+  if (!name) return { ok: false, message: '请输入记录名称' }
+  const image = currentImageBlob()
+  if (!image || !painting.imageUrl) return { ok: false, message: '请先载入图片' }
+
+  await loadPaintingRecords()
+
+  if (paintingRecords.items.length >= PAINT_RECORD_LIMIT) {
+    return { ok: false, message: `最多保存 ${PAINT_RECORD_LIMIT} 条记录，请先删除不需要的记录` }
+  }
+
+  const record: PaintingRecord = {
+    id: createRecordId(),
+    name,
+    createdAt: Date.now(),
+    image,
+    imageName: painting.imageName,
+    config: snapshotPaintingConfig(),
+  }
+  try {
+    await writePaintingRecord(record)
+  } catch (error) {
+    return { ok: false, message: `保存记录失败：${(error as Error)?.message || error}` }
+  }
+
+  recordMap.set(record.id, record)
+  paintingRecords.items.unshift(itemOf(record))
+  paintingRecords.loaded = true
+  paintingRecords.error = ''
+  return { ok: true, message: `已保存记录「${name}」` }
+}
+
+/** 复现一条记录: 恢复图片与生成配置（画面随后自动重新生成） */
+export async function restorePaintingRecord(id: string): Promise<PaintingRecordResult> {
+  const record = recordMap.get(id)
+  if (!record) return { ok: false, message: '这条记录已不存在' }
+  if (paintingRecords.busyId) return { ok: false, message: '正在载入其他记录，请稍候' }
+
+  paintingRecords.busyId = id
+  try {
+    const loaded = await loadImageBlob(record.image, record.imageName)
+    if (!loaded.ok) return { ok: false, message: loaded.message }
+    applyPaintingConfig(record.config)
+    return { ok: true, message: `已载入记录「${record.name}」` }
+  } catch (error) {
+    return { ok: false, message: `复现失败：${(error as Error)?.message || error}` }
+  } finally {
+    paintingRecords.busyId = ''
+  }
+}
+
+/** 删除一条保存记录 */
+export async function removePaintingRecord(id: string): Promise<PaintingRecordResult> {
+  const index = paintingRecords.items.findIndex((item) => item.id === id)
+  const record = recordMap.get(id)
+  if (!record || index < 0) return { ok: false, message: '这条记录已不存在' }
+  if (paintingRecords.busyId) return { ok: false, message: '正在载入记录，请稍候' }
+
+  try {
+    await deletePaintingRecord(id)
+  } catch (error) {
+    return { ok: false, message: `删除记录失败：${(error as Error)?.message || error}` }
+  }
+
+  URL.revokeObjectURL(paintingRecords.items[index].previewUrl)
+  recordMap.delete(id)
+  paintingRecords.items.splice(index, 1)
+  return { ok: true, message: `已删除记录「${record.name}」` }
 }
 
 // ─────────────────────────────────────────────────────────────

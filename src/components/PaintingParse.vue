@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ToolSlider from './ToolSlider.vue'
 import PanelSection from './PanelSection.vue'
 import PaintingInput from './PaintingPanel/PaintingInput.vue'
+import PaintingRecords from './PaintingPanel/PaintingRecords.vue'
 import PaintingImage from './PaintingPanel/PaintingImage.vue'
 import PaintingMode from './PaintingPanel/PaintingMode.vue'
 import PaintingBase from './PaintingPanel/PaintingBase.vue'
@@ -152,6 +153,10 @@ onBeforeUnmount(() => {
   <div class="panels panels--paint">
     <div class="col paint-col">
       <div ref="scrollEl" class="scroll-y paint-scroll" @scroll="updateScrollEdges">
+        <PanelSection title="保存记录" default-collapsed>
+          <PaintingRecords />
+        </PanelSection>
+
         <PanelSection title="图片输入">
           <PaintingInput />
         </PanelSection>
