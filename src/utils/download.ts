@@ -48,12 +48,14 @@ export interface FilePickerType {
 
 /** showSaveFilePicker 的签名（TS 的 lib.dom 还没收这个 API，这里只声明用得到的部分） */
 type SaveFilePicker = (options?: {
+  id?: string;
   suggestedName?: string;
   startIn?: FileSystemHandle | WellKnownDirectory;
   types?: FilePickerType[];
 }) => Promise<FileSystemFileHandle>;
 
 export interface SaveAsOptions {
+  id?: string;
   suggestedName: string;
   startIn?: FileSystemHandle | WellKnownDirectory;
   types?: FilePickerType[];
@@ -91,6 +93,7 @@ async function saveAs(
 
   try {
     const handle = await pickSave({
+      id: options.id,
       suggestedName: options.suggestedName,
       startIn: options.startIn,
       types: options.types,

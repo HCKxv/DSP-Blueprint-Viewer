@@ -593,6 +593,13 @@ export async function revertBlueprint(): Promise<{ ok: boolean, message: string 
 // 复制 / 保存
 // ─────────────────────────────────────────────────────────────
 
+/** 蓝图文件夹句柄（蓝图库的根目录） */
+let libraryFolderHandle: FileSystemDirectoryHandle | null = null
+
+export function setLibraryFolderHandle(handle: FileSystemDirectoryHandle | null): void {
+  libraryFolderHandle = handle
+}
+
 /** 把当前内容编码回蓝图字符串 */
 async function serialize(): Promise<{ text: string, error: string }> {
   const blueprint = factory.blueprint
@@ -619,10 +626,7 @@ export async function copyBlueprint(): Promise<{ ok: boolean, message: string }>
   }
 }
 
-/**
- * 保存蓝图到文件: ，默认开在原文件所在目录（没有原文件就文档文件夹），
- * 保存成功后记住新句柄；没有那个 API 的浏览器退化成下载，取消不算失败（message 为空）
- */
+/** 保存蓝图到文件 */
 export async function saveBlueprintFile(): Promise<{ ok: boolean, message: string }> {
   const { text, error } = await serialize()
   if (error) return { ok: false, message: error }
@@ -632,8 +636,8 @@ export async function saveBlueprintFile(): Promise<{ ok: boolean, message: strin
 
   const saved = await saveAsText(text, {
     suggestedName,
-    // 打开过文件就把对话框开在原文件所在目录（startIn 接受文件句柄）；没有就开在文档文件夹
-    startIn: handle ?? 'documents',
+    // 打开过文件就把对话框开在原文件所在目录（startIn 接受文件句柄）；没有就用蓝图文件夹，再没有就开在文档文件夹
+    startIn: handle ?? libraryFolderHandle ?? 'documents',
     types: [{ description: '蓝图文件', accept: { 'text/plain': ['.txt'] } }],
   })
   if (saved.error) return { ok: false, message: `保存失败：${saved.error}` }

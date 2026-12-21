@@ -9,7 +9,7 @@
 import { computed, markRaw, reactive, ref, shallowRef, watch } from 'vue'
 import { parseBlueprintHeader } from '../blueprint/factory/factoryParser.js'
 import { parseBookHeader } from '../blueprint/factory/bookHeader.js'
-import { activeFactoryModal, closeFactoryModal, loadBlueprintText } from './factory'
+import { activeFactoryModal, closeFactoryModal, loadBlueprintText, setLibraryFolderHandle } from './factory'
 import { show } from './toast'
 import { idbGet, idbWrite } from '../utils/idb'
 import type { IdbConfig } from '../utils/idb'
@@ -139,6 +139,17 @@ async function storeRoot(handle: FileSystemDirectoryHandle): Promise<void> {
   }
 }
 
+/** 换根目录句柄并同步给工厂 */
+function applyRootHandle(handle: FileSystemDirectoryHandle | null): void {
+  rootHandle = handle ? markRaw(handle) : null
+  setLibraryFolderHandle(rootHandle)
+}
+
+// 启动时取回上次的蓝图文件夹并同步给工厂
+void loadStoredRoot().then((stored) => {
+  if (stored && !rootHandle) applyRootHandle(stored)
+})
+
 // ─────────────────────────────────────────────────────────────
 // 权限
 // ─────────────────────────────────────────────────────────────
@@ -221,7 +232,7 @@ async function probeSavedRoot(): Promise<void> {
     library.phase = 'probing'
     const stored = await loadStoredRoot()
     if (!isCurrent(token)) return
-    rootHandle = stored ? markRaw(stored) : null
+    applyRootHandle(stored)
   }
   if (!rootHandle) {
     library.phase = 'empty'
@@ -296,8 +307,8 @@ export async function pickLibraryFolder(): Promise<void> {
   if (!picked) return
   if (startedAt !== loadSeq) return
   const token = invalidateLoad()
-  rootHandle = markRaw(picked)
-  libraryPath.value = [rootHandle]
+  applyRootHandle(picked)
+  libraryPath.value = [picked]
   libraryEntries.value = []
   library.selected = ''
   library.message = ''
