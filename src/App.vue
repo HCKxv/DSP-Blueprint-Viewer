@@ -2,6 +2,7 @@
 import { defineAsyncComponent, defineComponent, h, onMounted, onBeforeUnmount, ref } from 'vue'
 import { VercountProvider } from '@vercount/vue'
 import AppHeader from './components/AppHeader.vue'
+import AppBottomNav from './components/AppBottomNav.vue'
 import AppToast from './components/AppToast.vue'
 import UrlLoadOverlay from './components/UrlLoadOverlay.vue'
 import { clearUrlLoadParams, loadBlueprintFromUrl } from './utils/urlLoader'
@@ -99,6 +100,7 @@ onBeforeUnmount(() => {
       <SphereParse v-else />
     </div>
 
+    <AppBottomNav />
     <UrlLoadOverlay :show="urlLoadVisible" />
     <AppToast />
   </AppBoundary>

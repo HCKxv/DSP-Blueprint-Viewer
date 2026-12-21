@@ -44,11 +44,12 @@
   font-size: 1.0rem;
 }
 
-/* 窄屏下页面本身不再锁高度 */
+/* 窄屏下页面本身不再锁高度；工具切换改由底部悬浮导航栏承担，内容底部给它让位 */
 @media (max-width: 960px) {
   .app {
     height: auto;
     min-height: 100vh;
     overflow: visible;
+    padding-bottom: calc(var(--bottom-nav-height) + var(--bottom-nav-inset) + 10px + env(safe-area-inset-bottom, 0px));
   }
 }

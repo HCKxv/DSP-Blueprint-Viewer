@@ -333,7 +333,6 @@ onBeforeUnmount(() => {
   color: var(--fg-muted);
 }
 
-/* 窄屏（≤960px，与顶栏工具切换同断点）: 预览在上、输入在下 */
 @media (max-width: 960px) {
   .panels--paint {
     grid-template-columns: minmax(0, 1fr);

@@ -1,12 +1,6 @@
 import { computed, ref, watch } from 'vue'
 
-/**
- * 顶部工具切换（标题栏滑动按钮）
- *   preview — 球体预览（球体蓝图预览）
- *   paint   — 彩绘生成（图片投影到涂色网格）
- *   factory — 工厂预览（工厂蓝图信息）
- *   mecha   — 机甲预览（机甲外观 .mecha 3D 预览）
- */
+/** 工具切换 */
 export type ToolId = 'preview' | 'paint' | 'factory' | 'mecha'
 
 export interface ToolItem {

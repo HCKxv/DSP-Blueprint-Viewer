@@ -85,7 +85,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcutKeydown))
 
   .panels--factory > .factory-col-preview {
     order: 1;
-    height: 66vh;
+    aspect-ratio: 1 / 1;
   }
 
   /* 舞台本来有 240px 底（见 FactoryPreview.vue）: 视口很矮时它会顶破 60vh 被裁掉 */

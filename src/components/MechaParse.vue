@@ -637,7 +637,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="mecha-stage-hint">{{ isTouchInput ? '单指拖动平移 · 双指拖动旋转' : '左键拖动平移 · 中键拖动旋转 · 滚轮缩放' }}</div>
+        <div class="mecha-stage-hint">{{ isTouchInput ? '双指拖动旋转 · 双指捏合缩放' : '左键拖动平移 · 中键拖动旋转 · 滚轮缩放' }}</div>
 
         <div v-if="assetError" class="mecha-stage-overlay error">
           <div class="mecha-overlay-title">3D 预览资源加载失败</div>
@@ -1607,7 +1607,7 @@ onBeforeUnmount(() => {
 
   .panels--mecha > .mecha-col-preview {
     order: 1;
-    height: 66vh;
+    aspect-ratio: 3 / 4;
     min-height: 0;
   }
 

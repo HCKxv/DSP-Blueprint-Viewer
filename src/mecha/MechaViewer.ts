@@ -327,10 +327,10 @@ export class MechaViewer {
   private dragAccumX = 0
   private dragAccumY = 0
   private wheelAccum = 0
-  private touchPanning = false
   private touchRotating = false
   private touchLastX = 0
   private touchLastY = 0
+  private touchLastDist = 0
   private readonly panRight = new THREE.Vector3()
   private readonly panUp = new THREE.Vector3()
   private readonly camTargetDesired = new THREE.Vector3()
@@ -351,7 +351,8 @@ export class MechaViewer {
     canvas.style.display = 'block'
     canvas.style.width = '100%'
     canvas.style.height = '100%'
-    canvas.style.touchAction = 'none'
+    // 单指纵向拖动交给页面滚动，仅双指旋转由画布接管
+    canvas.style.touchAction = 'pan-y'
     container.appendChild(canvas)
 
     // skeleton-light 无贴图，用 1×1 白色贴图
@@ -582,8 +583,8 @@ export class MechaViewer {
     this.dragAccumX = 0
     this.dragAccumY = 0
     this.wheelAccum = 0
-    this.touchPanning = false
     this.touchRotating = false
+    this.touchLastDist = 0
   }
 
   private onWheel = (e: WheelEvent) => {
@@ -593,7 +594,7 @@ export class MechaViewer {
     this.wheelAccum += (-e.deltaY / unit) * 0.1
   }
 
-  /** 同步触点：单指平移，双指按中点位移旋转 */
+  /** 同步触点：仅双指参与视角操作，按中点位移旋转、按间距变化缩放 */
   private syncTouchState(e: TouchEvent, resetAccum: boolean) {
     if (resetAccum) {
       this.dragAccumX = 0
@@ -604,44 +605,36 @@ export class MechaViewer {
       const b = e.touches[1]
       this.touchLastX = (a.clientX + b.clientX) * 0.5
       this.touchLastY = (a.clientY + b.clientY) * 0.5
+      this.touchLastDist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)
       this.touchRotating = true
-      this.touchPanning = false
-    } else if (e.touches.length === 1) {
-      const t = e.touches[0]
-      this.touchLastX = t.clientX
-      this.touchLastY = t.clientY
-      this.touchPanning = true
-      this.touchRotating = false
     } else {
-      this.touchPanning = false
       this.touchRotating = false
+      this.touchLastDist = 0
     }
   }
 
   private onTouchStart = (e: TouchEvent) => {
-    e.preventDefault()
+    // 单指不拦截，保留浏览器页面滚动
+    if (e.touches.length >= 2) e.preventDefault()
     this.syncTouchState(e, true)
   }
 
   private onTouchMove = (e: TouchEvent) => {
-    if (!this.touchPanning && !this.touchRotating) return
+    if (!this.touchRotating || e.touches.length < 2) return
     e.preventDefault()
-    if (this.touchRotating && e.touches.length >= 2) {
-      const a = e.touches[0]
-      const b = e.touches[1]
-      const x = (a.clientX + b.clientX) * 0.5
-      const y = (a.clientY + b.clientY) * 0.5
-      this.dragAccumX += x - this.touchLastX
-      this.dragAccumY += y - this.touchLastY
-      this.touchLastX = x
-      this.touchLastY = y
-    } else if (this.touchPanning && e.touches.length === 1) {
-      const t = e.touches[0]
-      this.dragAccumX += t.clientX - this.touchLastX
-      this.dragAccumY += t.clientY - this.touchLastY
-      this.touchLastX = t.clientX
-      this.touchLastY = t.clientY
+    const a = e.touches[0]
+    const b = e.touches[1]
+    const x = (a.clientX + b.clientX) * 0.5
+    const y = (a.clientY + b.clientY) * 0.5
+    this.dragAccumX += x - this.touchLastX
+    this.dragAccumY += y - this.touchLastY
+    this.touchLastX = x
+    this.touchLastY = y
+    const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)
+    if (this.touchLastDist > 0 && dist > 0) {
+      this.camDistWanted *= this.touchLastDist / dist
     }
+    this.touchLastDist = dist
   }
 
   private onTouchEnd = (e: TouchEvent) => {
@@ -650,12 +643,11 @@ export class MechaViewer {
   }
 
   private updateCamera(dt: number) {
-    const touching = this.touchPanning || this.touchRotating
-    if ((this.dragButtons.size > 0 || touching) && (this.dragAccumX !== 0 || this.dragAccumY !== 0)) {
+    if ((this.dragButtons.size > 0 || this.touchRotating) && (this.dragAccumX !== 0 || this.dragAccumY !== 0)) {
       const mouseX = this.dragAccumX * 0.1
       const mouseY = -this.dragAccumY * 0.1
       const rotating = this.dragButtons.has(1) || this.touchRotating
-      const panning = this.dragButtons.has(0) || this.touchPanning
+      const panning = this.dragButtons.has(0)
       if (rotating) {
         const rotScale = THREE.MathUtils.clamp(this.camDist * 0.16 + 0.5, 0.6, 1)
         this.camYawWanted += mouseX * 6 * rotScale // camRotSensX = 1
