@@ -104,7 +104,7 @@ function onResetView() {
           type="button"
           @click="onResetView"
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
+          <svg viewBox="0 0 16 16">
             <circle cx="8" cy="8" r="6.3" />
             <path class="factory-reset-needle" d="M11.32 4.68 9.1 9.1 6.9 6.9Z" />
             <path d="M11.32 4.68 9.1 9.1 4.68 11.32 6.9 6.9Z" />

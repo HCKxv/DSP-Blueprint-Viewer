@@ -25,28 +25,14 @@ import {
   type LibraryEntry,
 } from '../../stores/blueprintLibrary'
 
-const rootEl = ref<HTMLElement | null>(null)
 const bodyEl = ref<HTMLElement | null>(null)
 
-// 打开时把焦点收进弹窗
-watch(
-  () => libraryOpen.value,
-  async (open) => {
-    if (!open) return
-    await nextTick()
-    rootEl.value?.focus({ preventScroll: true })
-  },
-)
-
-// 换了目录：滚回顶部；原来聚焦的卡片 / 路径段没了就把焦点收回弹窗容器
+// 换了目录：滚回顶部
 watch(
   () => libraryPath.value,
   async () => {
     await nextTick()
     if (bodyEl.value) bodyEl.value.scrollTop = 0
-    if (libraryOpen.value && !rootEl.value?.contains(document.activeElement)) {
-      rootEl.value?.focus({ preventScroll: true })
-    }
   },
 )
 
@@ -111,7 +97,7 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
 
 <template>
   <BaseModal :open="libraryOpen" title="蓝图库" width="min(920px, 92vw)" @close="closeFactoryModal('library')">
-    <div ref="rootEl" class="library" tabindex="-1">
+    <div class="library">
       <!-- 顶部: 返回上一级 / 路径 / 重新选择文件夹 -->
       <div class="library-bar">
         <button
@@ -123,7 +109,7 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
           <svg viewBox="0 0 12 12"><path d="M9.5 11V4.5H3M5.5 2 3 4.5 5.5 7" /></svg>
         </button>
 
-        <nav class="library-path">
+        <div class="library-path">
           <template v-for="(name, i) in libraryPathNames" :key="i">
             <span v-if="i > 0" class="library-path-sep">/</span>
             <button
@@ -134,7 +120,7 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
             >{{ name }}</button>
           </template>
           <span v-if="!libraryPathNames.length" class="library-path-empty">未选择文件夹</span>
-        </nav>
+        </div>
 
         <button
           class="btn-sm btn-ghost library-btn"
@@ -219,7 +205,6 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
             :title="itemTitle(entry)"
             @click="onItemClick(entry)"
             @dblclick="onItemOpen(entry)"
-            @keydown.enter.prevent="onItemOpen(entry)"
           >
             <!-- 蓝图集 -->
             <span
@@ -234,7 +219,6 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
                   class="library-folder-icon"
                   :style="slot.style"
                   :src="slot.icon"
-                  :alt="slot.name"
                 />
                 <span v-else class="library-folder-fallback" :style="slot.style">{{ `#${slot.itemId}` }}</span>
               </template>
@@ -272,7 +256,6 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
   gap: 8px;
   height: min(62vh, 560px);
   min-height: 300px;
-  outline: none;
   font-size: 13px;
 }
 
@@ -442,11 +425,6 @@ function folderIcons(entry: LibraryEntry): FolderIconSlot[] {
 .library-item.selected {
   background: rgba(67, 100, 235, 0.16);
   border-color: var(--fg-accent);
-}
-
-.library-item:focus-visible {
-  outline: 2px solid var(--fg-accent);
-  outline-offset: 2px;
 }
 
 .library-item.opening {

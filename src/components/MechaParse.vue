@@ -731,11 +731,9 @@ onBeforeUnmount(() => {
   transition: border-color 0.16s ease, background 0.16s ease;
 }
 
-.mecha-drop:hover,
-.mecha-drop:focus-visible {
+.mecha-drop:hover {
   border-color: var(--accent);
   background: var(--state-hover);
-  outline: none;
 }
 
 .mecha-drop.over {

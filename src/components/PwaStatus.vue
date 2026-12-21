@@ -30,11 +30,11 @@ const reload = () => window.location.reload()
     title="点击刷新以载入新版本"
     @click="reload"
   >
-    <span class="pwa-dot" aria-hidden="true" />
+    <span class="pwa-dot" />
     {{ label }}
   </button>
-  <span v-else class="pwa-status" :class="`pwa-${phase}`" :title="title" role="status">
-    <span class="pwa-dot" aria-hidden="true" />
+  <span v-else class="pwa-status" :class="`pwa-${phase}`" :title="title">
+    <span class="pwa-dot" />
     {{ label }}
   </span>
 </template>

@@ -98,7 +98,7 @@ onBeforeUnmount(() => bind(false))
       :style="roleStyle(modelValue)"
       @click="toggle"
     >
-      <img v-if="iconOf(modelValue)" class="factory-select-icon" :src="iconOf(modelValue)" alt="">
+      <img v-if="iconOf(modelValue)" class="factory-select-icon" :src="iconOf(modelValue)" />
       <span>{{ currentText }}</span>
     </button>
 
@@ -118,7 +118,7 @@ onBeforeUnmount(() => bind(false))
           type="button"
           @click="pick(item.value)"
         >
-          <img v-if="iconOf(item.value)" class="factory-select-icon" :src="iconOf(item.value)" alt="">
+          <img v-if="iconOf(item.value)" class="factory-select-icon" :src="iconOf(item.value)" />
           <span v-else-if="icons" class="factory-select-icon"></span>
           <span>{{ prefix }}{{ item.name }}</span>
         </button>

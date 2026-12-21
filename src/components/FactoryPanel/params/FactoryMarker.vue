@@ -102,12 +102,7 @@ const briefWord = computed(() => {
 
     <div class="factory-selection-row factory-selection-param">
       <span class="factory-selection-label factory-marker-label">黑雾投放信标：</span>
-      <input
-        class="factory-marker-field factory-marker-mode"
-        :value="dfBeaconText"
-        readonly
-        tabindex="-1"
-      />
+      <span class="factory-marker-field factory-marker-mode">{{ dfBeaconText }}</span>
     </div>
 
     <div class="factory-selection-row factory-selection-param factory-marker-cols">
@@ -117,55 +112,30 @@ const briefWord = computed(() => {
       </div>
       <div class="factory-marker-col">
         <span class="factory-selection-label factory-marker-label2">id：</span>
-        <input
-          class="factory-marker-field factory-marker-id"
-          :value="signalId"
-          readonly
-          tabindex="-1"
-        />
+        <span class="factory-marker-field factory-marker-id">{{ signalId }}</span>
       </div>
     </div>
 
     <div class="factory-selection-row factory-selection-param factory-marker-cols">
       <div class="factory-marker-col">
         <span class="factory-selection-label factory-marker-label">可见性：</span>
-        <input
-          class="factory-marker-field factory-marker-mode"
-          :value="visibilityText"
-          readonly
-          tabindex="-1"
-        />
+        <span class="factory-marker-field factory-marker-mode">{{ visibilityText }}</span>
       </div>
       <div class="factory-marker-col">
         <span class="factory-selection-label factory-marker-label2">信息常显：</span>
-        <input
-          class="factory-marker-field factory-marker-mode"
-          :value="detailText"
-          readonly
-          tabindex="-1"
-        />
+        <span class="factory-marker-field factory-marker-mode">{{ detailText }}</span>
       </div>
     </div>
 
     <div class="factory-selection-row factory-selection-param factory-marker-cols">
       <div class="factory-marker-col">
         <span class="factory-selection-label factory-marker-label">投影高度：</span>
-        <input
-          class="factory-marker-field factory-marker-num"
-          :value="heightText"
-          readonly
-          tabindex="-1"
-        />
+        <span class="factory-marker-field factory-marker-num">{{ heightText }}</span>
         <span class="factory-marker-unit">m</span>
       </div>
       <div class="factory-marker-col">
         <span class="factory-selection-label factory-marker-label2">投影半径：</span>
-        <input
-          class="factory-marker-field factory-marker-num"
-          :value="radiusText"
-          readonly
-          tabindex="-1"
-        />
+        <span class="factory-marker-field factory-marker-num">{{ radiusText }}</span>
         <span class="factory-marker-unit">m</span>
       </div>
     </div>
@@ -200,7 +170,7 @@ const briefWord = computed(() => {
 </template>
 
 <style scoped>
-/* 只读框与流速监测器保持一致；.factory-selection-* 共用件在 styles/shared.css */
+/* 只读值与流速监测器保持一致；.factory-selection-* 共用件在 styles/shared.css */
 .factory-marker {
   --factory-marker-control-h: 22px;
   --factory-marker-col-w: 180px;
@@ -232,6 +202,7 @@ const briefWord = computed(() => {
 }
 
 .factory-marker-field {
+  display: inline-block;
   min-width: 0;
   height: var(--factory-marker-control-h);
   padding: 1px 5px;
@@ -239,15 +210,10 @@ const briefWord = computed(() => {
   border: 1px solid var(--line-strong);
   background: var(--bg-component);
   color: var(--fg-secondary);
-  font-family: inherit;
   font-size: 14px;
   line-height: 18px;
+  white-space: nowrap;
   cursor: default;
-}
-
-/* 只读框不走焦点高亮 */
-.factory-marker-field:focus {
-  outline: none;
 }
 
 /* 标题 / 标签 / word 占满剩余宽度 */
@@ -268,7 +234,6 @@ const briefWord = computed(() => {
   width: 98px;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .factory-marker-id {
@@ -278,7 +243,7 @@ const briefWord = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 
-/* 颜色方块；高度跟输入框一致 */
+/* 颜色方块；高度跟只读值一致 */
 .factory-marker-color {
   flex-shrink: 0;
   width: var(--factory-marker-control-h);

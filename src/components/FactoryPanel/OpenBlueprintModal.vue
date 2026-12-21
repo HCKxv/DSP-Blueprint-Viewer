@@ -154,10 +154,7 @@ function onClose() {
       <div
         class="factory-import-drop"
         :class="{ 'drag-over': dragging }"
-        tabindex="0"
         @click="pickFile"
-        @keydown.enter.prevent="pickFile"
-        @keydown.space.prevent="pickFile"
         @dragover="onDragOver"
         @dragenter="onDragOver"
         @dragleave="onDragLeave"

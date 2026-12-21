@@ -142,7 +142,6 @@ function createNode(doc: Document, node: RichNode): Node {
     const span = doc.createElement('span')
     span.className = 'rich-fill'
     span.dataset.fill = ''
-    span.setAttribute('aria-hidden', 'true')
     span.appendChild(doc.createTextNode('\u200B'))
     return span
   }
@@ -191,15 +190,12 @@ function updateNode(dom: Node, node: RichNode): void {
   updateIcon(dom as HTMLImageElement, node)
 }
 
-/** 更新图标属性（名字同时进 alt / title） */
+/** 更新图标属性（名字进 title） */
 function updateIcon(img: HTMLImageElement, node: IconNode): void {
   // 比属性而不是比 DOM 属性: src 读出来是绝对地址，和投影里的相对地址对不上
   if (img.getAttribute('src') !== node.icon) img.setAttribute('src', node.icon)
   if (img.dataset.markup !== node.raw) img.dataset.markup = node.raw
-  if (img.alt !== node.name || img.title !== node.name) {
-    img.alt = node.name
-    img.title = node.name
-  }
+  if (img.title !== node.name) img.title = node.name
 }
 
 /* ── 反投影（兜底用） ────────────────────────────────── */

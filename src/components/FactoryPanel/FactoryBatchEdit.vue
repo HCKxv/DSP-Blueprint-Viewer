@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import IconPickerModal from './IconPickerModal.vue'
 import { applyBatchEdit, batchRules } from '../../stores/factory'
-import { BATCH_RULE_TYPES, createRule, hasReplace, hintOf, labelOf, pickerIconUrl, pickerName, pickerTypeOf, ruleTypeOf } from '../../factory/batchRules'
+import { BATCH_RULE_TYPES, createRule, hasReplace, hintOf, labelOf, pickerIconUrl, pickerTypeOf, ruleTypeOf } from '../../factory/batchRules'
 import type { BatchRule, BatchRuleNumber, BatchRuleSelect } from '../../factory/batchRules'
 import type { IconCategories, IconRef } from '../../factory/icon/iconCatalog'
 import { show } from '../../stores/toast'
@@ -174,7 +174,6 @@ function onConfirm() {
                 v-if="rule.values.from"
                 class="factory-icon"
                 :src="pickerIconUrl(option.typeId, rule.values.from)"
-                :alt="pickerName(option.typeId, rule.values.from)"
               />
               <!-- 没选: 空方框 + 加号 -->
               <svg v-else viewBox="0 0 16 16">
@@ -200,7 +199,6 @@ function onConfirm() {
                 v-if="rule.values.to"
                 class="factory-icon"
                 :src="pickerIconUrl(option.typeId, rule.values.to)"
-                :alt="pickerName(option.typeId, rule.values.to)"
               />
               <svg v-else viewBox="0 0 16 16">
                 <path d="M8 3.4v9.2" />

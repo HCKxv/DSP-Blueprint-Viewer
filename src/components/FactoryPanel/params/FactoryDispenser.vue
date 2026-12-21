@@ -160,7 +160,7 @@ const COLORS: Record<string, string> = {
         @click="openPicker"
         @contextmenu.prevent="onClear"
       >
-        <img v-if="filterId > 0" class="factory-icon" :src="iconUrl(filterId)" :alt="itemName(filterId)" />
+        <img v-if="filterId > 0" class="factory-icon" :src="iconUrl(filterId)" />
         <span v-else-if="!itemDisabled" class="factory-dispenser-empty">+</span>
       </button>
       <span v-if="filterId > 0 && !itemDisabled" class="factory-selection-value">{{ itemName(filterId) }}</span>
@@ -188,7 +188,7 @@ const COLORS: Record<string, string> = {
     </div>
 
     <div v-if="playerMode === 1" class="factory-selection-row factory-selection-param factory-dispenser-sub">
-      <svg class="factory-dispenser-bend" viewBox="0 0 12 12" aria-hidden="true">
+      <svg class="factory-dispenser-bend" viewBox="0 0 12 12">
         <path d="M2.4 1.4v5.3h6.3" />
         <path d="M6.6 4.5l2.4 2.3-2.4 2.3" />
       </svg>

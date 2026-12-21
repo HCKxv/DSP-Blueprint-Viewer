@@ -65,7 +65,6 @@ function onLatitudeChange(event: Event) {
         <select
           v-model="factorySettings.targetNorth"
           class="factory-settings-select"
-          aria-label="目标半球"
         >
           <option value="N">北</option>
           <option value="S">南</option>
@@ -77,7 +76,6 @@ function onLatitudeChange(event: Event) {
           max="90"
           step="1"
           :value="factorySettings.targetLatitude"
-          aria-label="目标纬度"
           @change="onLatitudeChange"
           @keyup.enter="onLatitudeChange"
         />

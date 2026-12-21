@@ -94,7 +94,7 @@ function onPick(icon: IconRef) {
           @mouseenter="recipeHover = $event.currentTarget as HTMLElement"
           @mouseleave="recipeHover = null"
         >
-          <img v-if="recipeIcon" class="factory-icon factory-selection-icon" :src="recipeIcon" :alt="recipeText" />
+          <img v-if="recipeIcon" class="factory-icon factory-selection-icon" :src="recipeIcon" />
           <span class="factory-selection-value">{{ recipeText }}</span>
         </span>
         <button class="factory-selection-btn" type="button" @click="openPicker">

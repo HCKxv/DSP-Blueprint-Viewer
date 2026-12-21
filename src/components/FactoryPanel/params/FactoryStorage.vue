@@ -3,7 +3,6 @@
  * 储物仓（2101 / 2102）与战场分析基站（3009）的参数
  */
 import { computed } from 'vue'
-import { itemName } from '../../../data/itemsData.js'
 import { iconUrl } from '../../../factory/icon/iconUrls'
 
 const props = defineProps<{
@@ -47,7 +46,7 @@ const slots = computed(() => {
         class="factory-storage-slot"
         :class="{ 'factory-storage-slot-banned': slot.banned }"
       >
-        <img v-if="slot.item > 0" class="factory-icon" :src="iconUrl(slot.item)" :alt="itemName(slot.item)" />
+        <img v-if="slot.item > 0" class="factory-icon" :src="iconUrl(slot.item)" />
       </span>
     </div>
   </div>

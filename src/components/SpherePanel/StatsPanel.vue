@@ -101,7 +101,6 @@ onBeforeUnmount(() => bindMenuListeners(false))
       v-if="menuOpen"
       ref="menuElement"
       class="stat-context-menu"
-      role="menu"
       :style="{ left: `${menuPosition.left}px`, top: `${menuPosition.top}px` }"
     >
       <button
@@ -109,7 +108,6 @@ onBeforeUnmount(() => bindMenuListeners(false))
         :key="i"
         type="button"
         class="stat-context-menu-item"
-        role="menuitem"
         :title="action.title"
         @click="action.onClick(); closeContextMenu()"
       >

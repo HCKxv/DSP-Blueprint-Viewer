@@ -241,7 +241,7 @@ function pick(item: IconRef) {
               @mouseleave="onUnhover(item)"
               @click="pick(item)"
             >
-              <img class="factory-icon" :src="iconUrl(item.id)" :alt="item.name" />
+              <img class="factory-icon" :src="iconUrl(item.id)" />
             </button>
           </div>
           <div v-else class="icon-picker-empty">这里没有可选的图标</div>

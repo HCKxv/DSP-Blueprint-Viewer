@@ -84,12 +84,12 @@ const hasContent = computed(() => segments.value.some((segment) => {
 </script>
 
 <template>
-  <div class="todo-text-box" role="textbox" aria-readonly="true" tabindex="-1">
+  <div class="todo-text-box">
     <template v-if="hasContent">
       <template v-for="(segment, index) in segments" :key="index">
         <br v-if="segment.type === 'break'" />
         <template v-else-if="segment.type === 'icon'">
-          <img class="todo-text-icon" :src="segment.icon" :alt="segment.name" />
+          <img class="todo-text-icon" :src="segment.icon" />
           <span v-if="segment.withName" class="todo-text-icon-name">{{ segment.name }}</span>
         </template>
         <span
@@ -97,7 +97,6 @@ const hasContent = computed(() => segments.value.some((segment) => {
           class="todo-text-checkbox"
           :class="{ 'is-checked': segment.checked }"
           :style="segment.color ? { color: segment.color } : undefined"
-          aria-hidden="true"
         >
           <svg viewBox="0 0 12 12"><path d="M2.2 6.3 4.8 8.9 9.8 3.3" /></svg>
         </span>
@@ -129,9 +128,6 @@ const hasContent = computed(() => segments.value.some((segment) => {
   user-select: text;
 }
 
-.todo-text-box:focus {
-  outline: none;
-}
 
 .todo-text-icon {
   width: 16px;

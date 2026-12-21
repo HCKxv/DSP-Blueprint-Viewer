@@ -5,7 +5,6 @@
 import { ref } from 'vue'
 import { iconUrl } from '../../../factory/icon/iconUrls'
 import type { IconCategories, IconRef } from '../../../factory/icon/iconCatalog'
-import { itemName } from '../../../data/itemsData.js'
 import IconPickerModal from '../IconPickerModal.vue'
 
 defineProps<{
@@ -53,7 +52,6 @@ function onClear() {
           v-if="filterId > 0"
           class="factory-icon"
           :src="iconUrl(filterId)"
-          :alt="itemName(filterId)"
         />
         <span v-else class="factory-inserter-empty">+</span>
       </button>

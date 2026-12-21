@@ -9,14 +9,8 @@ withDefaults(defineProps<{
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="show"
-      class="url-load-overlay"
-      role="status"
-      aria-live="polite"
-      :aria-label="text"
-    >
-      <span class="url-load-spinner" aria-hidden="true"></span>
+    <div v-if="show" class="url-load-overlay">
+      <span class="url-load-spinner"></span>
       <div class="url-load-text">{{ text }}</div>
     </div>
   </Teleport>

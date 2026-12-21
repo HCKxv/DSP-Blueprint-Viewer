@@ -75,10 +75,7 @@ function onClear() {
     <div
       class="image-drop"
       :class="{ 'drag-over': dragging, 'has-image': !!painting.imageUrl }"
-      tabindex="0"
       @click="openPicker"
-      @keydown.enter.prevent="openPicker"
-      @keydown.space.prevent="openPicker"
       @dragover="onDragOver"
       @dragenter="onDragOver"
       @dragleave="onDragLeave"
@@ -89,7 +86,7 @@ function onClear() {
       </template>
 
       <template v-else-if="painting.imageUrl">
-        <img class="image-thumb" :src="painting.imageUrl" alt="输入图片预览" />
+        <img class="image-thumb" :src="painting.imageUrl" />
         <div class="image-meta">
           <span class="image-name" :title="painting.imageName">{{ painting.imageName }}</span>
           <span class="image-dim">{{ painting.imageWidth }} × {{ painting.imageHeight }}</span>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /** 流速监测器（2030）的参数 */
 import { computed } from 'vue'
-import { itemName } from '../../../data/itemsData.js'
 import { iconUrl } from '../../../factory/icon/iconUrls'
 import { colorPaletteColor } from '../../../data/colorPalette.js'
 
@@ -75,31 +74,16 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
 
     <div class="factory-selection-row factory-selection-param">
       <span class="factory-selection-label">监测周期：</span>
-      <input
-        class="factory-monitor-field factory-monitor-num"
-        :value="periodText"
-        readonly
-        tabindex="-1"
-      />
+      <span class="factory-monitor-field factory-monitor-num">{{ periodText }}</span>
       <span class="factory-monitor-unit">秒</span>
       <span class="factory-selection-label factory-monitor-label-gap">目标流量：</span>
-      <input
-        class="factory-monitor-field factory-monitor-num"
-        :value="targetText"
-        readonly
-        tabindex="-1"
-      />
+      <span class="factory-monitor-field factory-monitor-num">{{ targetText }}</span>
       <span class="factory-monitor-unit">个</span>
     </div>
 
     <div class="factory-selection-row factory-selection-param">
       <span class="factory-selection-label">检测条件：</span>
-      <input
-        class="factory-monitor-field factory-monitor-op"
-        :value="operatorText"
-        readonly
-        tabindex="-1"
-      />
+      <span class="factory-monitor-field factory-monitor-op">{{ operatorText }}</span>
 
       <span
         class="factory-monitor-color"
@@ -112,12 +96,7 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
       ></span>
       <span class="factory-monitor-text">不满足</span>
       <span class="factory-monitor-id-label">id：</span>
-      <input
-        class="factory-monitor-field factory-monitor-id"
-        :value="signalId"
-        readonly
-        tabindex="-1"
-      />
+      <span class="factory-monitor-field factory-monitor-id">{{ signalId }}</span>
     </div>
 
     <div class="factory-selection-row factory-selection-param">
@@ -127,7 +106,6 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
           v-if="cargoFilter > 0"
           class="factory-icon"
           :src="iconUrl(cargoFilter)"
-          :alt="itemName(cargoFilter)"
         />
       </span>
       <input
@@ -135,7 +113,6 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
         type="checkbox"
         :checked="spawnMode > 0"
         disabled
-        tabindex="-1"
       />
       <span class="factory-monitor-text">{{ spawnText }}</span>
     </div>
@@ -144,28 +121,18 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
 
     <div class="factory-selection-row factory-selection-param">
       <span class="factory-selection-label">系统警报：</span>
-      <input
-        class="factory-monitor-field factory-monitor-mode"
-        :value="systemWarningText"
-        readonly
-        tabindex="-1"
-      />
+      <span class="factory-monitor-field factory-monitor-mode">{{ systemWarningText }}</span>
       <template v-if="systemWarningMode !== 0">
         <span class="factory-selection-label">警报图标：</span>
         <span class="factory-monitor-alert-icon">
-          <img v-if="warningIcon" class="factory-icon" :src="warningIcon" alt="" />
+          <img v-if="warningIcon" class="factory-icon" :src="warningIcon" />
         </span>
       </template>
     </div>
 
     <div class="factory-selection-row factory-selection-param">
       <span class="factory-selection-label">声音警报：</span>
-      <input
-        class="factory-monitor-field factory-monitor-mode"
-        :value="alarmText"
-        readonly
-        tabindex="-1"
-      />
+      <span class="factory-monitor-field factory-monitor-mode">{{ alarmText }}</span>
     </div>
   </div>
 </template>
@@ -180,7 +147,7 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
   color: var(--fg-secondary);
 }
 
-/* 文本框与颜色块共用的高度 */
+/* 只读值与颜色块共用的高度 */
 .factory-monitor {
   --factory-monitor-control-h: 22px;
 }
@@ -195,8 +162,9 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
   margin-left: 4px;
 }
 
-/* 只读文本框 */
+/* 只读值 */
 .factory-monitor-field {
+  display: inline-block;
   min-width: 0;
   height: var(--factory-monitor-control-h);
   padding: 1px 5px;
@@ -204,15 +172,10 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
   border: 1px solid var(--line-strong);
   background: var(--bg-component);
   color: var(--fg-secondary);
-  font-family: inherit;
   font-size: 14px;
   line-height: 18px;
+  white-space: nowrap;
   cursor: default;
-}
-
-/* 只读框不走焦点高亮 */
-.factory-monitor-field:focus {
-  outline: none;
 }
 
 .factory-monitor-num {
@@ -246,7 +209,7 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
   font-variant-numeric: tabular-nums;
 }
 
-/* 颜色方块；高度跟输入框一致，底色由 colorPalette256 按索引给出 */
+/* 颜色方块；高度跟只读值一致，底色由 colorPalette256 按索引给出 */
 .factory-monitor-color {
   flex-shrink: 0;
   width: var(--factory-monitor-control-h);
@@ -280,7 +243,7 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
   height: 80%;
 }
 
-/* 系统警报图标：和输入框同高 */
+/* 系统警报图标：和只读值同高 */
 .factory-monitor-alert-icon {
   display: inline-flex;
   align-items: center;
@@ -302,7 +265,6 @@ const alarmText = computed(() => ALARM_MODE_NAMES[alarmMode.value] ?? String(ala
   width: 118px;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* 只读勾选项：还能看出勾没勾，但点不动 */

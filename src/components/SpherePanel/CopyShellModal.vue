@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
         <button class="btn-sm" :disabled="!!busy || computing || !!invalidText" @click="previewPower">
           {{ computing ? '计算中...' : '计算发电量' }}
         </button>
-        <span v-if="previewPowerText"><img class="power-icon" :src="powerIcon" alt="" /> {{ previewPowerText }}</span>
+        <span v-if="previewPowerText"><img class="power-icon" :src="powerIcon" /> {{ previewPowerText }}</span>
       </div>
 
       <hr class="menu-divider" />

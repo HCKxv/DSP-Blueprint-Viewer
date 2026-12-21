@@ -85,18 +85,18 @@ watch(
     <span class="recipe-tip-name">{{ flow.name }}</span>
     <div class="recipe-tip-flow">
       <span v-for="(product, i) in flow.out" :key="`out-${i}`" class="recipe-tip-cell">
-        <img v-if="product.url" class="factory-icon" :src="product.url" :alt="`产物 ${product.id}`" />
+        <img v-if="product.url" class="factory-icon" :src="product.url" />
         <span v-if="product.count > 1" class="recipe-tip-count">{{ product.count }}</span>
       </span>
       <span class="recipe-tip-arrow">
         <span class="recipe-tip-second">{{ flow.seconds }}</span>
-        <svg viewBox="0 0 14 12" width="14" height="12" aria-hidden="true">
+        <svg viewBox="0 0 14 12" width="14" height="12">
           <path d="M1.5 6h11.5" />
           <path d="M5.5 2.2 1.3 6l4.2 3.8" />
         </svg>
       </span>
       <span v-for="(material, i) in flow.input" :key="`in-${i}`" class="recipe-tip-cell">
-        <img v-if="material.url" class="factory-icon" :src="material.url" :alt="`原料 ${material.id}`" />
+        <img v-if="material.url" class="factory-icon" :src="material.url" />
         <span v-if="material.count > 1" class="recipe-tip-count">{{ material.count }}</span>
       </span>
     </div>

@@ -328,7 +328,7 @@ function onKeydown(e: KeyboardEvent) {
 /**
  * 复制: 按选区切原文（图标还原成 `\tiek;`），只写 text/plain
  *
- * 不写 text/html —— 那会把图标复制成 `<img>` 的 alt（物品名）。
+ * 不写 text/html —— 那会把图标复制成 `<img>` 标签。
  */
 function onCopy(e: ClipboardEvent) {
   const value = selectionText(current())

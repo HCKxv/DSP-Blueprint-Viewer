@@ -296,7 +296,7 @@ export function libraryJumpTo(index: number): void {
   void loadDirectory(token)
 }
 
-/** 进入一个蓝图集（双击目录 / 键盘回车） */
+/** 进入一个蓝图集（双击目录） */
 export function libraryEnterFolder(entry: LibraryEntry): void {
   if (entry.kind !== 'folder') return
   if (library.opening || library.choosing) return
@@ -311,7 +311,7 @@ export function librarySelect(entry: LibraryEntry): void {
   library.selected = libraryEntryKey(entry)
 }
 
-/** 双击 / 回车打开一个条目：蓝图集进入目录，蓝图读全文后在预览中打开 */
+/** 双击打开一个条目：蓝图集进入目录，蓝图读全文后在预览中打开 */
 export async function libraryOpenEntry(entry: LibraryEntry): Promise<void> {
   if (library.opening || library.choosing) return
   if (entry.kind === 'folder') {

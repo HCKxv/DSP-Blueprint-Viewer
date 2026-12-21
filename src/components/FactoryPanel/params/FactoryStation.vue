@@ -9,7 +9,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { iconUrl } from '../../../factory/icon/iconUrls'
 import type { IconCategories, IconRef } from '../../../factory/icon/iconCatalog'
-import { itemName } from '../../../data/itemsData.js'
 import IconPickerModal from '../IconPickerModal.vue'
 import FactorySelect from '../FactorySelect.vue'
 
@@ -317,7 +316,7 @@ function onClearItem(index: number) {
           @click="openPicker(index)"
           @contextmenu.prevent="onClearItem(index)"
         >
-          <img v-if="Number(row.itemId) > 0" class="factory-icon" :src="iconUrl(Number(row.itemId))" :alt="itemName(Number(row.itemId))" />
+          <img v-if="Number(row.itemId) > 0" class="factory-icon" :src="iconUrl(Number(row.itemId))" />
           <span v-else class="factory-storage-empty">+</span>
         </button>
 

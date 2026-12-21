@@ -183,7 +183,7 @@ function fmt(value: number): string {
     <div v-if="powerFacilities.length" class="stats-generators">
       <span class="generators-label">电力：</span>
       <span v-for="item in powerFacilities" :key="`${item.id}-${item.标注}`" class="generator">
-        <img class="generator-icon" :src="item.icon" :alt="item.名字">
+        <img class="generator-icon" :src="item.icon">
         <span v-if="item.标注" class="generator-note">({{ item.标注 }})</span>
         <span class="generator-count">×{{ item.数量 }}</span>
         <span v-if="item.备注" class="generator-range">({{ item.备注 }})</span>
@@ -233,17 +233,17 @@ function fmt(value: number): string {
         class="stats-row"
       >
         <span class="stats-name">
-          <img v-if="row.icon" class="stats-icon" :src="row.icon" :alt="row.名字">
+          <img v-if="row.icon" class="stats-icon" :src="row.icon">
           <span class="stats-name-text">{{ row.名字 }}</span>
         </span>
         <span class="stats-logi">
           <span v-for="item in row.logi" :key="item.key" class="logi">
-            <img class="logi-icon" :src="item.icon" :alt="item.label">
+            <img class="logi-icon" :src="item.icon">
             <span class="logi-arrows">
-              <svg v-if="item.输出" class="logi-arrow out" viewBox="0 0 6 8" aria-hidden="true">
+              <svg v-if="item.输出" class="logi-arrow out" viewBox="0 0 6 8">
                 <polygon points="3,0 6,4 4.2,4 4.2,8 1.8,8 1.8,4 0,4" />
               </svg>
-              <svg v-if="item.输入" class="logi-arrow in" viewBox="0 0 6 8" aria-hidden="true">
+              <svg v-if="item.输入" class="logi-arrow in" viewBox="0 0 6 8">
                 <polygon points="3,8 0,4 1.8,4 1.8,0 4.2,0 4.2,4 6,4" />
               </svg>
             </span>

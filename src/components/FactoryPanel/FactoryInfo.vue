@@ -269,7 +269,7 @@ function onDiscardFoundation(kind: 'decal' | 'undecal') {
         :title="`${item.name} ×${item.count}`"
         @contextmenu.prevent="onDiscardFacility(item.itemId)"
       >
-        <img v-if="item.icon" class="factory-icon" :src="item.icon" :alt="item.name" />
+        <img v-if="item.icon" class="factory-icon" :src="item.icon" />
         <span v-else class="factory-fac-name">{{ item.name }}</span>
         <span class="factory-fac-count">{{ item.count }}</span>
       </div>
@@ -289,7 +289,7 @@ function onDiscardFoundation(kind: 'decal' | 'undecal') {
           :title="`带装饰地基 ×${foundation.带装饰}`"
           @contextmenu.prevent="onDiscardFoundation('decal')"
         >
-          <img class="factory-icon" :src="reformIcons.decal" alt="带装饰地基" />
+          <img class="factory-icon" :src="reformIcons.decal" />
           <span class="factory-fac-count">{{ foundation.带装饰 }}</span>
         </div>
         <div
@@ -298,7 +298,7 @@ function onDiscardFoundation(kind: 'decal' | 'undecal') {
           :title="`无装饰地基 ×${foundation.无装饰}`"
           @contextmenu.prevent="onDiscardFoundation('undecal')"
         >
-          <img class="factory-icon" :src="reformIcons.undecal" alt="无装饰地基" />
+          <img class="factory-icon" :src="reformIcons.undecal" />
           <span class="factory-fac-count">{{ foundation.无装饰 }}</span>
         </div>
       </div>

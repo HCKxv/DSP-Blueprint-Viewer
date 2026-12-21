@@ -203,7 +203,6 @@ const emptyHint = computed(() => (painting.imageUrl ? '正在生成…' : '输�
               class="paint-flatmap-img"
               :class="{ 'paint-flatmap-img--fit': isFoundationMode }"
               :src="flatMapUrl"
-              :alt="isFoundationMode ? '16 色量化图' : '涂色展开图'"
             />
             <canvas v-if="!isFoundationMode" ref="gridEl" class="paint-flatmap-grid"></canvas>
           </div>

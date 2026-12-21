@@ -64,14 +64,12 @@ export const LAYOUT_OPTIONS = [
     .map((value) => ({ value, label: formatIconLayout(value) })),
 ]
 
-/** 一个槽位: 布局给的位置/边长 + 图标 id 查出来的名字与图标 */
+/** 一个槽位: 布局给的位置/边长 + 图标 id 与图标 */
 interface ThumbSlot {
   /** 布局表里的位置与边长 */
   slot: IconSlot
   /** 图标 id（0 = 空位） */
   itemId: number
-  /** 显示名（只用于 img 的 alt） */
-  name: string
   /** 图标 URL（空 = 没有图标，退化成 #id 或 ＋） */
   icon: string
 }
@@ -90,7 +88,6 @@ function slotStyle(slot: IconSlot) {
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { itemName } from '../../data/itemsData.js'
 import { iconUrl } from '../../factory/icon/iconUrls'
 import RichText from './RichText.vue'
 import blueprintTileUrl from '../../assets/factory/blueprint-tile.png'
@@ -121,11 +118,9 @@ const emit = defineEmits<{
 const slots = computed<(ThumbSlot | null)[]>(() => iconLayoutSlots(props.layout).map((slot, i) => {
   if (!slot) return null
   const itemId = Number(props.icons?.[i]) || 0
-  const name = itemId ? itemName(itemId) : ''
   return {
     slot,
     itemId,
-    name,
     icon: itemId ? iconUrl(itemId) : '',
   }
 }))
@@ -146,7 +141,6 @@ const slots = computed<(ThumbSlot | null)[]>(() => iconLayoutSlots(props.layout)
             v-if="cell.icon"
             class="factory-thumb-icon"
             :src="cell.icon"
-            :alt="cell.name"
           />
           <span v-else class="factory-thumb-fallback">{{ `#${cell.itemId}` }}</span>
         </div>
@@ -164,7 +158,6 @@ const slots = computed<(ThumbSlot | null)[]>(() => iconLayoutSlots(props.layout)
             v-if="cell.icon"
             class="factory-thumb-icon"
             :src="cell.icon"
-            :alt="cell.name"
           />
           <span v-else-if="cell.itemId" class="factory-thumb-fallback">{{ `#${cell.itemId}` }}</span>
           <span v-else class="factory-thumb-plus">＋</span>
@@ -213,11 +206,9 @@ const slots = computed<(ThumbSlot | null)[]>(() => iconLayoutSlots(props.layout)
   overflow: hidden;
 }
 
-.factory-thumb-slot:hover,
-.factory-thumb-slot:focus-visible {
+.factory-thumb-slot:hover {
   border-color: rgba(120, 200, 255, 0.9);
   background: rgba(9, 20, 40, 0.35);
-  outline: none;
 }
 
 /* 空位: 虚线框 + 加号 */

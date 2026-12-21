@@ -292,7 +292,7 @@ watch(() => selectedBuilding.value?.index, () => {
     <div class="factory-selection-row">
       <span class="factory-selection-index">#{{ selectedBuilding.index }}</span>
       <div class="factory-selection-title">
-        <img v-if="icon" class="factory-icon factory-selection-icon" :src="icon" :alt="name" />
+        <img v-if="icon" class="factory-icon factory-selection-icon" :src="icon" />
         <span class="factory-selection-name">{{ name }}</span>
       </div>
       <span v-if="labCount > 1" class="factory-selection-group">×{{ labCount }}</span>
@@ -354,7 +354,6 @@ watch(() => selectedBuilding.value?.index, () => {
           <img
             class="factory-icon factory-inserter-icon"
             :src="iconUrl(inserterConnection.input.itemId)"
-            :alt="itemName(inserterConnection.input.itemId)"
           />
           <span class="factory-inserter-name">{{ itemName(inserterConnection.input.itemId) }}</span>
         </template>
@@ -367,7 +366,6 @@ watch(() => selectedBuilding.value?.index, () => {
           <img
             class="factory-icon factory-inserter-icon"
             :src="iconUrl(inserterConnection.output.itemId)"
-            :alt="itemName(inserterConnection.output.itemId)"
           />
           <span class="factory-inserter-name">{{ itemName(inserterConnection.output.itemId) }}</span>
         </template>
@@ -565,7 +563,7 @@ watch(() => selectedBuilding.value?.index, () => {
         type="button"
         @click="onDeleteBuilding"
       >删除建筑</button>
-      <span class="factory-selection-hint" role="status">{{ paramHint }}</span>
+      <span class="factory-selection-hint">{{ paramHint }}</span>
       <button
         class="btn-sm btn-ghost"
         type="button"

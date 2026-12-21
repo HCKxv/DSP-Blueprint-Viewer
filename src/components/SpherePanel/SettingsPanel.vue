@@ -37,7 +37,7 @@ function onSailDensityInput(e: Event) {
   <!-- 发电量 -->
   <div class="power-panel">
     <div class="power-main">
-      <img class="power-icon" :src="powerIcon" alt="" />
+      <img class="power-icon" :src="powerIcon" />
       <span>{{ store.powerText }}</span>
     </div>
   </div>

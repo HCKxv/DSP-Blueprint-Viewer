@@ -322,8 +322,6 @@ export interface PickerType {
   valueOf: (icon: IconRef) => number
   /** 值 → 图标 id */
   iconId: (value: number) => number
-  /** 值 → 名字（图片 alt） */
-  nameOf: (value: number) => string
   /** 换了「被替换」后，「替换为」是否还合法；不注册就永远合法 */
   toValid?: (from: unknown, to: number) => boolean
 }
@@ -340,7 +338,6 @@ export const PICKER_TYPES: PickerType[] = [
     ),
     valueOf: (icon) => Number(icon?.recipeId) || 0,
     iconId: (value) => recipeData(value)?.icon ?? 0,
-    nameOf: (value) => recipeData(value)?.name || `未知配方_${value}`,
     toValid: (from, to) => (recipeData(to)?.type ?? 0) === (recipeData(Number(from) || 0)?.type ?? 0),
   },
   {
@@ -353,7 +350,6 @@ export const PICKER_TYPES: PickerType[] = [
     },
     valueOf: (icon) => Number(icon?.id) || 0,
     iconId: (value) => value,
-    nameOf: (value) => itemName(value) || `未知物品_${value}`,
     toValid: (from, to) => !!upgradeGroupOf(from)?.items.includes(to),
   },
   {
@@ -362,7 +358,6 @@ export const PICKER_TYPES: PickerType[] = [
     categories: () => ITEM_CATEGORIES,
     valueOf: (icon) => Number(icon?.id) || 0,
     iconId: (value) => value,
-    nameOf: (value) => itemName(value) || `未知物品_${value}`,
   },
 ]
 
@@ -377,12 +372,4 @@ export function pickerIconUrl(type: string, value: unknown): string {
   const pickerType = pickerTypeOf(type)
   if (!pickerType || id <= 0) return ''
   return iconUrl(pickerType.iconId(id))
-}
-
-/** 格子里的名字: 现在只用作图片的 alt；0（没选）/ 没注册给空串 */
-export function pickerName(type: string, value: unknown): string {
-  const id = Number(value) || 0
-  const pickerType = pickerTypeOf(type)
-  if (!pickerType || id <= 0) return ''
-  return pickerType.nameOf(id)
 }
