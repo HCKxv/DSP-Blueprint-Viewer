@@ -85,6 +85,26 @@ export async function idbGetAll<T>(config: IdbConfig): Promise<T[]> {
   return await idbRequest(request as IDBRequest<T[]>)
 }
 
+/** 清理仓库中的无效记录 */
+export async function idbCleanInvalid<T>(
+  config: IdbConfig,
+  isValid: (value: unknown) => value is T,
+): Promise<void> {
+  const list = await idbGetAll<unknown>(config)
+  if (list.every(isValid)) return
+
+  const db = await openIdb(config)
+  const tx = db.transaction(config.storeName, 'readwrite')
+  const request = tx.objectStore(config.storeName).openCursor()
+  request.onsuccess = () => {
+    const cursor = request.result
+    if (!cursor) return
+    if (!isValid(cursor.value)) cursor.delete()
+    cursor.continue()
+  }
+  await idbTransactionDone(tx)
+}
+
 /** 在读写事务里执行操作，等待事务提交 */
 export async function idbWrite(config: IdbConfig, operate: (store: IDBObjectStore) => void): Promise<void> {
   const db = await openIdb(config)

@@ -28,8 +28,8 @@ const toolItems = computed(() => TOOLS.map((t) => ({ value: t.id, label: t.label
   .bottom-nav {
     display: block;
     position: fixed;
-    left: 12px;
-    right: 12px;
+    left: 20px;
+    right: 20px;
     bottom: calc(var(--bottom-nav-inset) + env(safe-area-inset-bottom, 0px));
     z-index: 50;
     max-width: 460px;
@@ -38,7 +38,7 @@ const toolItems = computed(() => TOOLS.map((t) => ({ value: t.id, label: t.label
     padding: 4px;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+    background: color-mix(in srgb, var(--bg-panel) 60%, transparent);
     -webkit-backdrop-filter: blur(14px) saturate(1.4);
     backdrop-filter: blur(14px) saturate(1.4);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);

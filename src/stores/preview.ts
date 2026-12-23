@@ -13,7 +13,7 @@ import { show } from './toast'
 
 /** DysonSpherePreview 的命令式子集（由 PreviewPanel 注入实例） */
 export interface DysonPreview {
-  render(body: unknown): Promise<void> | void
+  render(body: unknown): Promise<boolean>
   clearScene(): void
   setLayerVisible(type: 'shell' | 'cloud', id: number, visible: boolean): void
   setGridVisible(visible: boolean): void
@@ -23,6 +23,7 @@ export interface DysonPreview {
   setBackgroundMode(mode: 'plain' | 'star'): void
   setModel(model: 'detailed' | 'simplified'): void
   setSailDensity(density: number): void
+  exportImage(scale?: number): HTMLCanvasElement | null
 }
 
 // 响应式全局状态
@@ -36,6 +37,7 @@ const store = reactive({
   statsTree: [] as StatNode[],
   errorMessage: '',
   showRadiusInput: true,
+  previewExportable: false,
 
   // 设置
   radius: 10000,
@@ -54,6 +56,7 @@ const store = reactive({
   showCopyShellModal: false,
   showColorReplaceModal: false,
   showGenerateBlueprintModal: false,
+  showFavoritesModal: false,
 })
 
 // ─────────────────────────────────────────────────────────────
@@ -111,9 +114,20 @@ watch(
 // ─────────────────────────────────────────────────────────────
 const preview = shallowRef<DysonPreview | null>(null)
 
+/** 渲染蓝图：渲染期间标记画布不可导出，完成后按结果更新 */
+function renderPreview(parsed: Record<string, any>) {
+  const instance = preview.value
+  store.previewExportable = false
+  if (!instance) return
+  instance.render(toRaw(parsed)).then((ok) => {
+    if (preview.value === instance && store.parsed === parsed) store.previewExportable = ok
+  })
+}
+
 /** 注入预览实例 */
 export function setPreview(instance: DysonPreview | null) {
   preview.value = instance
+  store.previewExportable = false
   if (!instance) return
   // 挂载时把已保存的显示设置应用到预览实例
   instance.setGridVisible(store.gridVisible)
@@ -129,9 +143,14 @@ export function setPreview(instance: DysonPreview | null) {
     afterPaint(() => {
       // 这两帧内可能又切走或换了实例，此时不该再渲染
       if (preview.value !== instance || !store.parsed) return
-      instance.render(toRaw(store.parsed))
+      renderPreview(store.parsed)
     })
   }
+}
+
+/** 从当前预览画布导出画面；预览未初始化或无法导出时返回 null */
+export function capturePreview(scale = 1): HTMLCanvasElement | null {
+  return preview.value?.exportImage(scale) ?? null
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -195,6 +214,7 @@ function buildTree(parsed: Record<string, any>, powerResult: Record<string, any>
     onExportShell: exportShellLayer,
     onExportStructure: exportStructure,
     onExportBlueprint: exportBlueprint,
+    onCopyBlueprint: copyBlueprint,
     onCopyToMultiLayer: openCopyShellModal,
     onLayerVisible: setLayerVisible,
     onChangeColor: openColorReplaceModal,
@@ -237,9 +257,11 @@ export async function parseBlueprint() {
   store.parsing = true
   store.errorMessage = ''
   store.parsed = null
+  store.previewExportable = false
   store.powerResult = null
   store.powerText = '0 W'
   store.statsTree = []
+  closeBlueprintModals()
 
   preview.value?.clearScene()
   await nextFrame() // 等待下一帧，确保禁用样式已应用
@@ -254,7 +276,7 @@ export async function parseBlueprint() {
     // 之后 structuredClone 就会抛「#<Object> could not be cloned」
     store.parsed = markRaw(parsed)
     updatePoints()
-    preview.value?.render(parsed)
+    renderPreview(parsed)
 
     show('成功解析蓝图')
   } catch (error) {
@@ -268,12 +290,14 @@ export async function parseBlueprint() {
 /** 重置：清空已解析的蓝图 */
 export function resetBlueprint() {
   store.parsed = null
+  store.previewExportable = false
   store.powerResult = null
   store.powerText = '0 W'
   store.statsTree = []
   store.errorMessage = ''
   store.showRadiusInput = true
   store.parsing = false
+  closeBlueprintModals()
   preview.value?.clearScene()
   show('已清空蓝图')
 }
@@ -354,6 +378,24 @@ export function closeGenerateBlueprintModal() {
   store.showGenerateBlueprintModal = false
 }
 
+/** 打开收藏弹窗 */
+export function openFavoritesModal() {
+  store.showFavoritesModal = true
+}
+
+/** 关闭收藏弹窗 */
+export function closeFavoritesModal() {
+  store.showFavoritesModal = false
+}
+
+/** 关闭所有依赖当前蓝图的弹窗 */
+function closeBlueprintModals() {
+  store.showCopyShellModal = false
+  store.showColorReplaceModal = false
+  store.showGenerateBlueprintModal = false
+  store.showFavoritesModal = false
+}
+
 /** 提取戴森壳或云（复制到剪贴板） */
 async function exportStructure(type:'shell'|'cloud') {
   const parsed = store.parsed
@@ -371,19 +413,42 @@ async function exportStructure(type:'shell'|'cloud') {
   }
 }
 
-/** 导出蓝图 */
-async function exportBlueprint() {
+/** 将当前已解析的蓝图对象重新编码为蓝图文本；没有已解析蓝图时返回 null */
+export async function encodeParsedBlueprint(): Promise<string | null> {
   const parsed = store.parsed
-  if (!parsed) {
+  if (!parsed) return null
+  return stringifyBlueprint(toPlainCopy(toRaw(parsed)))
+}
+
+/** 导出蓝图文件 */
+async function exportBlueprint() {
+  if (!store.parsed) {
     show('当前没有已解析的蓝图')
     return
   }
   try {
-    const text = await stringifyBlueprint(toPlainCopy(toRaw(parsed)))
+    const text = await encodeParsedBlueprint()
+    if (!text) return
     const saved = await saveBlueprintText(text, '戴森球')
     if (saved) show(saved)   // 取消保存不提示
   } catch (error) {
     show(`导出蓝图失败：\n${(error as Error).message}`)
+  }
+}
+
+/** 复制蓝图到剪贴板 */
+async function copyBlueprint() {
+  if (!store.parsed) {
+    show('当前没有已解析的蓝图')
+    return
+  }
+  try {
+    const text = await encodeParsedBlueprint()
+    if (!text) return
+    await navigator.clipboard.writeText(text)
+    show('已复制蓝图到剪贴板')
+  } catch (error) {
+    show(`复制蓝图失败：\n${(error as Error).message}`)
   }
 }
 
@@ -415,7 +480,7 @@ export function setBackground(mode: 'plain' | 'star') {
 export function setModel(model: 'detailed' | 'simplified') {
   store.model = model
   preview.value?.setModel(model)
-  if (store.parsed) preview.value?.render(toRaw(store.parsed))
+  if (store.parsed) renderPreview(store.parsed)
 }
 
 /** 太阳帆密度倍率 */

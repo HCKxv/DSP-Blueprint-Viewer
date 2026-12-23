@@ -1,5 +1,5 @@
 /** 机甲蓝图加载历史（IndexedDB 持久化） */
-import { idbGetAll, idbWrite } from '../utils/idb'
+import { idbCleanInvalid, idbGetAll, idbWrite } from '../utils/idb'
 import type { IdbConfig } from '../utils/idb'
 
 export const MECHA_HISTORY_LIMIT = 10
@@ -41,8 +41,12 @@ function isValidRecord(value: unknown): value is MechaHistoryRecord {
 
 /** 读取全部历史记录（按最近加载时间倒序） */
 export async function readMechaHistoryRecords(): Promise<MechaHistoryRecord[]> {
-  const records = await idbGetAll<unknown>(DB)
-  return records.filter(isValidRecord).sort((a, b) => b.loadedAt - a.loadedAt)
+  const list = await idbGetAll<unknown>(DB)
+  const records = list.filter(isValidRecord)
+  if (records.length < list.length) {
+    void idbCleanInvalid(DB, isValidRecord).catch((error) => console.warn('清理无效机甲历史记录失败', error))
+  }
+  return records.sort((a, b) => b.loadedAt - a.loadedAt)
 }
 
 /** 写入新记录并删除被挤出的旧记录 */

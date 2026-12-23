@@ -6,6 +6,7 @@ import BlueprintInput from './SpherePanel/BlueprintInput.vue'
 import CopyShellModal from './SpherePanel/CopyShellModal.vue'
 import ColorReplaceModal from './SpherePanel/ColorReplaceModal.vue'
 import GenerateBlueprintModal from './SpherePanel/GenerateBlueprintModal.vue'
+import FavoritesModal from './SpherePanel/FavoritesModal.vue'
 </script>
 
 <template>
@@ -26,6 +27,7 @@ import GenerateBlueprintModal from './SpherePanel/GenerateBlueprintModal.vue'
   <CopyShellModal />
   <ColorReplaceModal />
   <GenerateBlueprintModal />
+  <FavoritesModal />
 </template>
 
 <style scoped>

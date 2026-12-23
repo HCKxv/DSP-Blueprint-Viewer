@@ -10,6 +10,7 @@ import {
   setBackground,
   setModel,
   setSailDensity,
+  openFavoritesModal,
 } from '../../stores/preview'
 import powerIcon from '../../assets/icons/signal/503.png'
 
@@ -44,12 +45,19 @@ function onSailDensityInput(e: Event) {
 
   <!-- 设置菜单 -->
   <div>
-    <div
-      class="menu-header"
-      :class="{ collapsed: store.menuCollapsed }"
-      @click="store.menuCollapsed = !store.menuCollapsed"
-    >
-      <span class="arrow">▼</span>设置
+    <div class="settings-head">
+      <div
+        class="menu-header"
+        :class="{ collapsed: store.menuCollapsed }"
+        @click="store.menuCollapsed = !store.menuCollapsed"
+      >
+        <span class="arrow">▼</span>设置
+      </div>
+      <button
+        class="btn-sm btn-ghost favorites-btn"
+        type="button"
+        @click="openFavoritesModal"
+      >收藏</button>
     </div>
     <div class="menu-div" :class="{ collapsed: store.menuCollapsed }">
       <form novalidate><div class="menu">
@@ -192,6 +200,19 @@ function onSailDensityInput(e: Event) {
 
 .menu-header:hover {
   color: var(--fg);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.favorites-btn {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 12px;
 }
 
 .menu-div {

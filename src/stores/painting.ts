@@ -12,7 +12,7 @@ import { createPlanetGrid, DEFAULT_PLANET_RADIUS } from '../grid/planetGrid.js'
 import { forgetImage, loadImage } from '../painting/imageLoader.js'
 import { imageAspectError } from '../painting/imageLimits.js'
 import { buildFoundationBlueprint } from '../painting/foundationBlueprint.js'
-import { idbGetAll, idbWrite, type IdbConfig } from '../utils/idb'
+import { idbCleanInvalid, idbGetAll, idbWrite, type IdbConfig } from '../utils/idb'
 // 投影模式图标: 用 ?raw 取内联 SVG，靠 currentColor 跟随卡片的选中态变色
 import hemisphereIcon from '../assets/hemisphere.svg?raw'
 import equirectIcon from '../assets/equirect.svg?raw'
@@ -599,6 +599,8 @@ interface PaintingRecord {
   name: string
   /** 保存时间戳 */
   createdAt: number
+  /** 最近打开时间戳 */
+  lastOpenedAt?: number
   /** 输入图片原始数据 */
   image: Blob
   imageName: string
@@ -613,6 +615,7 @@ function isValidRecord(value: unknown): value is PaintingRecord {
     typeof record.id === 'string' &&
     typeof record.name === 'string' &&
     typeof record.createdAt === 'number' &&
+    (record.lastOpenedAt === undefined || typeof record.lastOpenedAt === 'number') &&
     record.image instanceof Blob &&
     typeof record.imageName === 'string' &&
     !!record.config &&
@@ -620,10 +623,18 @@ function isValidRecord(value: unknown): value is PaintingRecord {
   )
 }
 
-/** 读取全部保存记录（按保存时间倒序） */
+function sortTime(record: Pick<PaintingRecord, 'createdAt' | 'lastOpenedAt'>): number {
+  return record.lastOpenedAt ?? record.createdAt
+}
+
+/** 读取全部保存记录（按最近打开时间倒序，未打开过按保存时间） */
 async function readPaintingRecords(): Promise<PaintingRecord[]> {
   const list = await idbGetAll<unknown>(RECORD_DB)
-  return list.filter(isValidRecord).sort((a, b) => b.createdAt - a.createdAt)
+  const records = list.filter(isValidRecord)
+  if (records.length < list.length) {
+    void idbCleanInvalid(RECORD_DB, isValidRecord).catch((error) => console.warn('清理无效彩绘记录失败', error))
+  }
+  return records.sort((a, b) => sortTime(b) - sortTime(a))
 }
 
 function writePaintingRecord(record: PaintingRecord): Promise<void> {
@@ -759,6 +770,12 @@ export async function restorePaintingRecord(id: string): Promise<PaintingRecordR
     const loaded = await loadImageBlob(record.image, record.imageName)
     if (!loaded.ok) return { ok: false, message: loaded.message }
     applyPaintingConfig(record.config)
+    record.lastOpenedAt = Date.now()
+    const index = paintingRecords.items.findIndex((item) => item.id === id)
+    if (index > 0) paintingRecords.items.unshift(...paintingRecords.items.splice(index, 1))
+    await writePaintingRecord(record).catch((error) => {
+      console.warn('保存记录最近打开时间失败', error)
+    })
     return { ok: true, message: `已载入记录「${record.name}」` }
   } catch (error) {
     return { ok: false, message: `复现失败：${(error as Error)?.message || error}` }
@@ -769,9 +786,10 @@ export async function restorePaintingRecord(id: string): Promise<PaintingRecordR
 
 /** 删除一条保存记录 */
 export async function removePaintingRecord(id: string): Promise<PaintingRecordResult> {
-  const index = paintingRecords.items.findIndex((item) => item.id === id)
   const record = recordMap.get(id)
-  if (!record || index < 0) return { ok: false, message: '这条记录已不存在' }
+  if (!record || !paintingRecords.items.some((item) => item.id === id)) {
+    return { ok: false, message: '这条记录已不存在' }
+  }
   if (paintingRecords.busyId) return { ok: false, message: '正在载入记录，请稍候' }
 
   try {
@@ -780,9 +798,12 @@ export async function removePaintingRecord(id: string): Promise<PaintingRecordRe
     return { ok: false, message: `删除记录失败：${(error as Error)?.message || error}` }
   }
 
-  URL.revokeObjectURL(paintingRecords.items[index].previewUrl)
   recordMap.delete(id)
-  paintingRecords.items.splice(index, 1)
+  const index = paintingRecords.items.findIndex((item) => item.id === id)
+  if (index >= 0) {
+    URL.revokeObjectURL(paintingRecords.items[index].previewUrl)
+    paintingRecords.items.splice(index, 1)
+  }
   return { ok: true, message: `已删除记录「${record.name}」` }
 }
 

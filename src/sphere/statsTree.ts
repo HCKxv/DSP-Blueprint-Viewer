@@ -38,6 +38,7 @@ export interface BuildStatsTreeHandlers {
   onExportShell?: (orbitId: number) => void
   onExportStructure?: (type:'shell'|'cloud') => void
   onExportBlueprint?: () => void
+  onCopyBlueprint?: () => void
   onCopyToMultiLayer?: () => void
   onLayerVisible?: (type: 'shell' | 'cloud', id: number, checked: boolean) => void
   onChangeColor?: () => void
@@ -57,6 +58,7 @@ interface HSVColorLike {
   h: number
   s: number
   v: number
+  a?: number
 }
 
 function countComponents(list: unknown[] | null | undefined): number {
@@ -116,6 +118,7 @@ export function buildStatsTree(
   const onExportStructure = handlers.onExportStructure
   const onLayerVisible = handlers.onLayerVisible
   const onExportBlueprint = handlers.onExportBlueprint
+  const onCopyBlueprint = handlers.onCopyBlueprint
   const onCopyToMultiLayer = handlers.onCopyToMultiLayer
   const onChangeColor = handlers.onChangeColor
 
@@ -127,6 +130,20 @@ export function buildStatsTree(
   }
 
   // ── 蓝图信息 ──
+  const blueprintInfoActions: StatNodeAction[] = [
+    ...(onExportBlueprint
+      ? [{
+          label: '导出蓝图文件',
+          onClick: () => onExportBlueprint(),
+        }]
+      : []),
+    ...(onCopyBlueprint
+      ? [{
+          label: '复制到剪贴板',
+          onClick: () => onCopyBlueprint(),
+        }]
+      : []),
+  ]
   nodes.push({
     kind: 'stat', label: '蓝图信息',
     value: [
@@ -135,12 +152,13 @@ export function buildStatsTree(
       '创建时间：' + ticksTime(parsed.timeTicks),
       '应力系统等级需求：等级 ' + (Math.min(6, Math.max(0, Math.ceil((parsed.latLimit || 0) / 15)))),
     ],
-    button: onExportBlueprint
+    button: onCopyBlueprint
       ? {
-          label: '导出蓝图',
-          onClick: () => onExportBlueprint(),
+          label: '复制到剪贴板',
+          onClick: () => onCopyBlueprint(),
         }
       : undefined,
+    contextMenuActions: blueprintInfoActions.length ? blueprintInfoActions : undefined,
   })
 
   // ── 建造总量 ──
@@ -174,7 +192,7 @@ export function buildStatsTree(
           kind: 'stat', label: '云轨道 ' + orb.id,
           value: [
             fmtOrbitLine(orb),
-            ...(color ? [fmtHSVLine(color)] : []),
+            ...(color?.a > 0.5 ? [fmtHSVLine(color)] : []),
             fmtVisibilityLine(ed, gv),
           ],
           toggle: onLayerVisible

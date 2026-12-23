@@ -117,15 +117,15 @@ export function saveAsBinary(content: ArrayBuffer, options: SaveAsOptions): Prom
   return saveAs(content, options, () => downloadBinary(content, options.suggestedName));
 }
 
-export function downloadCanvas(canvas: HTMLCanvasElement, base: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        reject(new Error('无法生成图片'));
-        return;
-      }
-      saveBlob(blob, `${withTimestamp(base)}.png`);
-      resolve();
-    }, 'image/png');
-  });
+/** 画布转 Blob（默认 PNG） */
+export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), type, quality)
+  })
+}
+
+export async function downloadCanvas(canvas: HTMLCanvasElement, base: string): Promise<void> {
+  const blob = await canvasToBlob(canvas)
+  if (!blob) throw new Error('无法生成图片')
+  saveBlob(blob, `${withTimestamp(base)}.png`)
 }

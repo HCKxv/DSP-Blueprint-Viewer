@@ -251,7 +251,7 @@ class DysonSpherePreview {
    * data.singleShell    { nodes, frames, faces, fillGrid? }
    * data.dysonShell     { orbitList, shells, visibility? }
    * data.dysonCloud     { orbits, colors?, visibility? }
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} 构建成功返回 true；构建失败或被新的 render 取代返回 false
    */
   async render(data) {
     const token = (this._renderToken = (this._renderToken || 0) + 1);
@@ -273,7 +273,6 @@ class DysonSpherePreview {
       stagedPaintMasks.length = 0;
     };
     try {
-
       const isSingleShell = data.typeId === 1;
       const cloud = data.dysonCloud;
       const shell = isSingleShell
@@ -321,7 +320,7 @@ class DysonSpherePreview {
         });
         if (token !== this._renderToken) {
           this._disposeTree(staging);
-          return;
+          return false;
         }
       }
 
@@ -355,7 +354,7 @@ class DysonSpherePreview {
           if (token !== this._renderToken) {   // 已被新的 render 取代: 丢弃半成品
             disposeStagedPaintMasks();
             this._disposeTree(staging);
-            return;
+            return false;
           }
         }
       }
@@ -364,7 +363,7 @@ class DysonSpherePreview {
       if (token !== this._renderToken) {
         disposeStagedPaintMasks();
         this._disposeTree(staging);
-        return;
+        return false;
       }
       this._shellGroups = stagedShells;
       this._cloudGroups = stagedCloudGroups;
@@ -377,6 +376,7 @@ class DysonSpherePreview {
       this._controls.target.set(0, 0, 0);
       this._controls.update();
       this._needsRender = true; // 新蓝图渲染完成后置脏
+      return true;
     } catch (err) {
       // 构建失败: 丢弃已建的暂存内容，把原因留在提示层上（下次 render 会覆盖）
       failed = true;
@@ -387,6 +387,7 @@ class DysonSpherePreview {
         const msg = err && err.message ? err.message : String(err);
         this._setLoading(true, '构建失败：' + msg, true);
       }
+      return false;
     } finally {
       // 成功才收起提示；被取代的那次不能动新任务的提示层
       if (token === this._renderToken && !failed) this._setLoading(false);

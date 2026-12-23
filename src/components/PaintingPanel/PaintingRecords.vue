@@ -175,6 +175,7 @@ function formatTime(ts: number) {
         <div v-if="nameError" class="record-save-error">{{ nameError }}</div>
 
         <div class="record-save-actions">
+          <span class="record-save-hint">记录仅保存在当前浏览器，不会上传到服务器</span>
           <button class="btn-sm btn-ghost" type="button" :disabled="saving" @click="closeSaveDialog">取消</button>
           <button class="btn-sm btn-primary" type="button" :disabled="saving" @click="confirmSave">
             {{ saving ? '保存中…' : '保存' }}
@@ -228,128 +229,11 @@ function formatTime(ts: number) {
   padding-right: 2px;
 }
 
-.record-row {
-  flex: none;
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
-  background: var(--bg-secondary);
-  transition: border-color 0.14s ease, background 0.14s ease;
-}
-
-.record-row:hover {
-  border-color: var(--line-hover);
-  background: var(--state-hover);
-}
-
-.record-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 6px;
-  border: 0;
-  background: none;
-  color: var(--fg-secondary);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.record-main:hover:not(:disabled) {
-  background: none;
-}
-
-.record-main:hover:not(:disabled) .record-name {
-  color: var(--fg-accent);
-}
-
-.record-main:disabled,
-.record-remove:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.record-thumb {
-  flex: none;
-  width: 50px;
-  height: 36px;
-  object-fit: contain;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--line);
-  background: var(--bg-stage);
-}
-
-.record-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.record-head {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.record-name {
-  flex: 1;
-  min-width: 0;
-  font-weight: bold;
-  color: var(--fg);
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.record-time {
-  flex: none;
-  font-size: 10px;
-  color: var(--fg-muted);
-  white-space: nowrap;
-}
-
-.record-meta {
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .record-busy {
   flex: none;
   font-size: 10px;
   color: var(--fg-accent);
   white-space: nowrap;
-}
-
-.record-remove {
-  flex: none;
-  width: 24px;
-  padding: 0;
-  border: 0;
-  border-left: 1px solid var(--line);
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-  background: none;
-  color: var(--fg-muted);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-  transition: color 0.14s ease, background 0.14s ease;
-}
-
-.record-remove:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 16%, transparent);
-  color: var(--danger);
 }
 
 /* ── 保存弹窗 ── */
@@ -426,7 +310,16 @@ function formatTime(ts: number) {
 
 .record-save-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.record-save-hint {
+  margin-right: auto;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg-muted);
 }
 </style>

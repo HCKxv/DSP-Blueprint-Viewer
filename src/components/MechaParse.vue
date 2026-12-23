@@ -214,7 +214,7 @@ function mechaLibraryEntryName(entry: MechaLibraryEntry): string {
 }
 
 function mechaLibraryEntryTitle(entry: MechaLibraryEntry): string {
-  return `${mechaLibraryEntryName(entry)}（${entry.name}）\n点击加载到预览`
+  return `${mechaLibraryEntryName(entry)}\n点击加载到预览`
 }
 
 const scrollEl = ref<HTMLElement | null>(null)
