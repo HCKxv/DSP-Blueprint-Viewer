@@ -6,7 +6,7 @@ const DEFAULT_WHITELIST = [
 ]
 
 /** 默认下载超时时间（毫秒） */
-export const DEFAULT_URL_LOAD_TIMEOUT_MS = 20_000
+export const DEFAULT_URL_LOAD_TIMEOUT_MS = 30_000
 
 export interface UrlLoadCallbacks {
   onLoadStart?: () => void

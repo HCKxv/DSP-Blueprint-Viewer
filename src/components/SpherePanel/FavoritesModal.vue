@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import BaseModal from '../BaseModal.vue'
 import {
   store,
@@ -113,7 +113,6 @@ watch(
     loadingId.value = ''
     void loadPreviewFavorites()
     void captureCurrentPreview()
-    nextTick(() => nameInput.value?.focus())
   },
 )
 
@@ -150,13 +149,16 @@ async function onAdd() {
   }
   saving.value = true
   try {
+    // 先取快照
+    const thumb = currentThumb.value
+    const typeId = currentTypeId.value
     // 收藏的是当前已解析蓝图重新编码后的文本；缩略图另存一份用于列表展示
     const code = await encodeParsedBlueprint()
     if (!code) {
       nameError.value = '请先解析并预览蓝图'
       return
     }
-    const res = await savePreviewFavorite(name, currentThumb.value, currentTypeId.value, code)
+    const res = await savePreviewFavorite(name, thumb, typeId, code)
     if (!res.ok) {
       nameError.value = res.message
       return
