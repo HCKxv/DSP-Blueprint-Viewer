@@ -12,7 +12,6 @@ import FavoritesModal from './SpherePanel/FavoritesModal.vue'
 <template>
   <div class="panels">
     <div class="col panel panel-left">
-      <h2>蓝图信息</h2>
       <StatsPanel />
     </div>
     <div class="col panel panel-center">

@@ -1,21 +1,35 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { openGenerateBlueprintModal, store } from '../../stores/preview'
+import {
+  copyBlueprint,
+  exportBlueprint,
+  openFavoritesModal,
+  openGenerateBlueprintModal,
+  store,
+} from '../../stores/preview'
 import { experimentalFeatures } from '../../stores/tool'
 import StatSection from './StatSection.vue'
 import StatBox from './StatBox.vue'
 import type { StatNode, StatNodeAction } from '../../sphere/statsTree'
 
-const menuActions = ref<StatNodeAction[]>([])
+/** 右键菜单全局项：显示在所有卡片项下方，也用于面板空白处右键 */
+const globalActions: StatNodeAction[] = [
+  { label: '添加到收藏', onClick: openFavoritesModal },
+  { label: '复制到剪贴板', onClick: copyBlueprint },
+  { label: '导出蓝图文件', onClick: exportBlueprint },
+]
+
+const menuSections = ref<StatNodeAction[][]>([])
 const menuOpen = ref(false)
 const menuElement = ref<HTMLElement | null>(null)
 const menuPosition = ref({ left: 0, top: 0 })
 
-function showContextMenu(actions: StatNodeAction[], event: MouseEvent) {
-  if (!actions.length) return
+function showContextMenu(sections: StatNodeAction[][], event: MouseEvent) {
+  const nonEmpty = sections.filter((actions) => actions.length)
+  if (!nonEmpty.length) return
 
   event.preventDefault()
-  menuActions.value = actions
+  menuSections.value = nonEmpty
   menuPosition.value = { left: event.clientX, top: event.clientY }
   menuOpen.value = true
 
@@ -31,13 +45,12 @@ function showContextMenu(actions: StatNodeAction[], event: MouseEvent) {
 }
 
 function openContextMenu(node: StatNode, event: MouseEvent) {
-  const actions = node.contextMenuActions
-  if (!actions?.length) return
-  showContextMenu(actions, event)
+  showContextMenu([node.contextMenuActions ?? [], globalActions], event)
 }
 
-function openGenerateMenu(event: MouseEvent) {
-  showContextMenu([{ label: '生成蓝图', onClick: openGenerateBlueprintModal }], event)
+function onPanelContextMenu(event: MouseEvent) {
+  if (!store.parsed) return
+  showContextMenu([globalActions], event)
 }
 
 const generateNode:StatNode = {
@@ -68,11 +81,13 @@ function bindMenuListeners(open: boolean) {
 }
 
 watch(menuOpen, bindMenuListeners)
+watch(() => store.parsed, closeContextMenu)
 onBeforeUnmount(() => bindMenuListeners(false))
 </script>
 
 <template>
-  <div class="scroll-y stats-panel" @contextmenu.capture.prevent>
+  <h2>蓝图信息</h2>
+  <div class="scroll-y stats-panel" @contextmenu.prevent="onPanelContextMenu">
     <div class="stat-grid">
       <!-- 解析失败 -->
       <div v-if="store.errorMessage" class="stat-box">
@@ -103,16 +118,19 @@ onBeforeUnmount(() => bindMenuListeners(false))
       class="stat-context-menu"
       :style="{ left: `${menuPosition.left}px`, top: `${menuPosition.top}px` }"
     >
-      <button
-        v-for="(action, i) in menuActions"
-        :key="i"
-        type="button"
-        class="stat-context-menu-item"
-        :title="action.title"
-        @click="action.onClick(); closeContextMenu()"
-      >
-        {{ action.label }}
-      </button>
+      <template v-for="(section, si) in menuSections" :key="si">
+        <div v-if="si > 0" class="stat-context-menu-divider"></div>
+        <button
+          v-for="(action, i) in section"
+          :key="i"
+          type="button"
+          class="stat-context-menu-item"
+          :title="action.title"
+          @click="action.onClick(); closeContextMenu()"
+        >
+          {{ action.label }}
+        </button>
+      </template>
     </div>
   </Teleport>
 </template>
@@ -133,7 +151,7 @@ onBeforeUnmount(() => bindMenuListeners(false))
   z-index: 3000;
   display: flex;
   flex-direction: column;
-  min-width: 120px;
+  min-width: 80px;
   padding: 3px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-xs);
@@ -156,5 +174,11 @@ onBeforeUnmount(() => bindMenuListeners(false))
 
 .stat-context-menu-item:hover {
   background: var(--state-hover);
+}
+
+.stat-context-menu-divider {
+  height: 1px;
+  margin: 3px 0;
+  background: var(--line);
 }
 </style>

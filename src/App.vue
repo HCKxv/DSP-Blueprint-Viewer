@@ -54,7 +54,7 @@ function loadUrlBlueprint() {
 
 let stopBlueprintBridge: (() => void) | undefined
 
-// 全局拖放拦截 / 中键自动滚动阻止
+// 全局拖放拦截 / 中键自动滚动阻止 / 原生右键菜单拦截
 function onGlobalDragOver(e: DragEvent) {
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'none'
@@ -65,11 +65,15 @@ function onGlobalDrop(e: DragEvent) {
 function onMouseDown(e: MouseEvent) {
   if (e.button === 1) e.preventDefault()
 }
+function onGlobalContextMenu(e: MouseEvent) {
+  e.preventDefault()
+}
 
 onMounted(() => {
   window.addEventListener('dragover', onGlobalDragOver)
   window.addEventListener('drop', onGlobalDrop)
   document.addEventListener('mousedown', onMouseDown)
+  document.addEventListener('contextmenu', onGlobalContextMenu, true)
 
   // URL 参数加载（?src=... / 旧版 ?txt=...）
   loadUrlBlueprint()
@@ -86,6 +90,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('dragover', onGlobalDragOver)
   window.removeEventListener('drop', onGlobalDrop)
   document.removeEventListener('mousedown', onMouseDown)
+  document.removeEventListener('contextmenu', onGlobalContextMenu, true)
   stopBlueprintBridge?.()
 })
 </script>

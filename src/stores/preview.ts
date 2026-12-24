@@ -211,9 +211,10 @@ export function refreshPower() {
 /** 构建信息面板节点树 */
 function buildTree(parsed: Record<string, any>, powerResult: Record<string, any> | null) {
   store.statsTree = buildStatsTree(parsed, powerResult, {
-    onExportShell: exportShellLayer,
-    onExportStructure: exportStructure,
-    onExportBlueprint: exportBlueprint,
+    onExportShell: (orbitId) => extractShellLayer(orbitId, 'copy'),
+    onPreviewShell: (orbitId) => extractShellLayer(orbitId, 'preview'),
+    onExportStructure: (type) => extractStructureBlueprint(type, 'copy'),
+    onPreviewStructure: (type) => extractStructureBlueprint(type, 'preview'),
     onCopyBlueprint: copyBlueprint,
     onCopyToMultiLayer: openCopyShellModal,
     onLayerVisible: setLayerVisible,
@@ -322,8 +323,22 @@ export function setLayerVisible(type: 'shell' | 'cloud', id: number, visible: bo
   preview.value?.setLayerVisible(type, id, visible)
 }
 
-/** 提取多层壳中的某个壳层（复制到剪贴板） */
-async function exportShellLayer(orbitId: number) {
+/** 提取结果的处理方式：复制到剪贴板 / 写回输入框并重新解析预览 */
+type ExtractOutput = 'copy' | 'preview'
+
+/** 处理提取出的蓝图文本 */
+async function applyExtractedText(text: string, output: ExtractOutput, copiedMessage: string) {
+  if (output === 'preview') {
+    store.input = text
+    parseBlueprint()
+    return
+  }
+  await navigator.clipboard.writeText(text)
+  show(copiedMessage)
+}
+
+/** 提取多层壳中的某个壳层 */
+async function extractShellLayer(orbitId: number, output: ExtractOutput) {
   const parsed = store.parsed
   if (!parsed) {
     show('当前没有已解析的蓝图')
@@ -332,10 +347,25 @@ async function exportShellLayer(orbitId: number) {
   try {
     const single = extractSingleShell(toRaw(parsed), orbitId)
     const text = await stringifyBlueprint(toPlainCopy(single))
-    await navigator.clipboard.writeText(text)
-    show(`已提取壳层 ${orbitId} 为单层壳蓝图，并复制到剪贴板`)
+    await applyExtractedText(text, output, `已提取壳层 ${orbitId} 为单层壳蓝图，并复制到剪贴板`)
   } catch (error) {
     show(`提取壳层失败：\n${(error as Error).message}`)
+  }
+}
+
+/** 提取戴森壳或云 */
+async function extractStructureBlueprint(type: 'shell' | 'cloud', output: ExtractOutput) {
+  const parsed = store.parsed
+  if (!parsed) {
+    show('当前没有已解析的蓝图')
+    return
+  }
+  try {
+    const single = extractStructure(toRaw(parsed), type)
+    const text = await stringifyBlueprint(toPlainCopy(single))
+    await applyExtractedText(text, output, `已提取为${type === 'shell' ? '戴森壳' : '戴森云'}蓝图，并复制到剪贴板`)
+  } catch (error) {
+    show(`提取蓝图失败：\n${(error as Error).message}`)
   }
 }
 
@@ -396,23 +426,6 @@ function closeBlueprintModals() {
   store.showFavoritesModal = false
 }
 
-/** 提取戴森壳或云（复制到剪贴板） */
-async function exportStructure(type:'shell'|'cloud') {
-  const parsed = store.parsed
-  if (!parsed) {
-    show('当前没有已解析的蓝图')
-    return
-  }
-  try {
-    const single = extractStructure(toRaw(parsed), type)
-    const text = await stringifyBlueprint(toPlainCopy(single))
-    await navigator.clipboard.writeText(text)
-    show(`已提取为${type==='shell'? '戴森壳':'戴森云'}蓝图，并复制到剪贴板`)
-  } catch (error) {
-    show(`提取蓝图失败：\n${(error as Error).message}`)
-  }
-}
-
 /** 将当前已解析的蓝图对象重新编码为蓝图文本；没有已解析蓝图时返回 null */
 export async function encodeParsedBlueprint(): Promise<string | null> {
   const parsed = store.parsed
@@ -421,7 +434,7 @@ export async function encodeParsedBlueprint(): Promise<string | null> {
 }
 
 /** 导出蓝图文件 */
-async function exportBlueprint() {
+export async function exportBlueprint() {
   if (!store.parsed) {
     show('当前没有已解析的蓝图')
     return
@@ -437,7 +450,7 @@ async function exportBlueprint() {
 }
 
 /** 复制蓝图到剪贴板 */
-async function copyBlueprint() {
+export async function copyBlueprint() {
   if (!store.parsed) {
     show('当前没有已解析的蓝图')
     return

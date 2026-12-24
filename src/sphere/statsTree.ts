@@ -36,8 +36,9 @@ export interface StatNode {
 /** 可选回调 */
 export interface BuildStatsTreeHandlers {
   onExportShell?: (orbitId: number) => void
+  onPreviewShell?: (orbitId: number) => void
   onExportStructure?: (type:'shell'|'cloud') => void
-  onExportBlueprint?: () => void
+  onPreviewStructure?: (type:'shell'|'cloud') => void
   onCopyBlueprint?: () => void
   onCopyToMultiLayer?: () => void
   onLayerVisible?: (type: 'shell' | 'cloud', id: number, checked: boolean) => void
@@ -115,9 +116,10 @@ export function buildStatsTree(
   const cloud = parsed.dysonCloud
   const shell = parsed.dysonShell
   const onExportShell = handlers.onExportShell
+  const onPreviewShell = handlers.onPreviewShell
   const onExportStructure = handlers.onExportStructure
+  const onPreviewStructure = handlers.onPreviewStructure
   const onLayerVisible = handlers.onLayerVisible
-  const onExportBlueprint = handlers.onExportBlueprint
   const onCopyBlueprint = handlers.onCopyBlueprint
   const onCopyToMultiLayer = handlers.onCopyToMultiLayer
   const onChangeColor = handlers.onChangeColor
@@ -130,20 +132,6 @@ export function buildStatsTree(
   }
 
   // ── 蓝图信息 ──
-  const blueprintInfoActions: StatNodeAction[] = [
-    ...(onExportBlueprint
-      ? [{
-          label: '导出蓝图文件',
-          onClick: () => onExportBlueprint(),
-        }]
-      : []),
-    ...(onCopyBlueprint
-      ? [{
-          label: '复制到剪贴板',
-          onClick: () => onCopyBlueprint(),
-        }]
-      : []),
-  ]
   nodes.push({
     kind: 'stat', label: '蓝图信息',
     value: [
@@ -158,7 +146,6 @@ export function buildStatsTree(
           onClick: () => onCopyBlueprint(),
         }
       : undefined,
-    contextMenuActions: blueprintInfoActions.length ? blueprintInfoActions : undefined,
   })
 
   // ── 建造总量 ──
@@ -200,32 +187,47 @@ export function buildStatsTree(
             : undefined,
         }
       }),
-      contextMenuActions: onExportStructure && shell
-        ? [{
-            label: '提取戴森云',
-            onClick: () => onExportStructure('cloud'),
-          }]
+      contextMenuActions: (onExportStructure || onPreviewStructure) && shell
+        ? [
+            ...(onExportStructure
+              ? [{
+                  label: '提取戴森云',
+                  onClick: () => onExportStructure('cloud'),
+                }]
+              : []),
+            ...(onPreviewStructure
+              ? [{
+                  label: '提取并预览',
+                  onClick: () => onPreviewStructure('cloud'),
+                }]
+              : []),
+          ]
         : undefined,
     })
   }
 
   // ── 壳层 ──
   if (singleShell) {
-    nodes.push({
-      kind: 'stat', label: '单层壳',
-      value: fmtShellLines(singleShell, powerResult?.layers?.[0] ?? null),
-      button: onCopyToMultiLayer
-        ? {
-            label: '生成多层壳',
-            onClick: () => onCopyToMultiLayer(),
-          }
-        : undefined,
-      contextMenuActions: onChangeColor
+    const multiLayerAction: StatNodeAction | undefined = onCopyToMultiLayer
+      ? {
+          label: '生成多层壳',
+          onClick: () => onCopyToMultiLayer(),
+        }
+      : undefined
+    const contextMenuActions: StatNodeAction[] = [
+      ...(onChangeColor
         ? [{
             label: '更改颜色',
             onClick: () => onChangeColor(),
           }]
-        : undefined,
+        : []),
+      ...(multiLayerAction ? [multiLayerAction] : []),
+    ]
+    nodes.push({
+      kind: 'stat', label: '单层壳',
+      value: fmtShellLines(singleShell, powerResult?.layers?.[0] ?? null),
+      button: multiLayerAction,
+      contextMenuActions: contextMenuActions.length ? contextMenuActions : undefined,
     })
   } else if (shell?.orbitList) {
     const orbits = shell.orbitList.filter(Boolean).sort((a: any, b: any) => a.id - b.id)
@@ -244,11 +246,21 @@ export function buildStatsTree(
         toggle: onLayerVisible
           ? { checked: gv, onChange: (checked: boolean) => onLayerVisible('shell', orbit.id, checked) }
           : undefined,
-        contextMenuActions: onExportShell
-          ? [{
-              label: '提取壳层 #' + orbit.id,
-              onClick: () => onExportShell(orbit.id),
-            }]
+        contextMenuActions: onExportShell || onPreviewShell
+          ? [
+              ...(onExportShell
+                ? [{
+                    label: '提取壳层 #' + orbit.id,
+                    onClick: () => onExportShell(orbit.id),
+                  }]
+                : []),
+              ...(onPreviewShell
+                ? [{
+                    label: '提取并预览',
+                    onClick: () => onPreviewShell(orbit.id),
+                  }]
+                : []),
+            ]
           : undefined,
       }
     })
@@ -258,16 +270,22 @@ export function buildStatsTree(
       count: orbits.length,
       children: items,
       contextMenuActions: [
+        ...(onChangeColor
+          ? [{
+              label: '更改颜色',
+              onClick: () => onChangeColor(),
+            }]
+          : []),
         ...(onExportStructure && cloud
           ? [{
               label: '提取戴森壳',
               onClick: () => onExportStructure('shell'),
             }]
           : []),
-        ...(onChangeColor
+        ...(onPreviewStructure && cloud
           ? [{
-              label: '更改颜色',
-              onClick: () => onChangeColor(),
+              label: '提取并预览',
+              onClick: () => onPreviewStructure('shell'),
             }]
           : []),
       ],
