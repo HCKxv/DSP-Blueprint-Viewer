@@ -81,7 +81,7 @@ const PROJ_MODES: ProjModeOption[] = [
 /** 生成模式（模式选择里的第一组） */
 export const PAINT_MODES: PaintModeOption[] = [
   { value: 'sphere', icon: targetSphereIcon, label: '戴森球蓝图', desc: '生成戴森球壳面涂色' },
-  { value: 'foundation', icon: targetFoundationIcon, label: '地基蓝图', desc: '生成自定义地基涂色' },
+  { value: 'foundation', icon: targetFoundationIcon, label: '地基蓝图', desc: '生成行星地基涂色' },
 ]
 
 /** 投影模式（地基那三档）: 与戴森球那组一一对应，只是赤道带只铺一份、叫「平铺」 */

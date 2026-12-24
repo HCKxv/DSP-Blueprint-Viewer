@@ -10,7 +10,7 @@ const hemisphere = computed(() => (factorySettings.targetNorth === 'N' ? '北纬
 /** 建筑外观档位 */
 const appearanceItems = [
   { value: 'collision', label: '建造碰撞箱' },
-  { value: 'model', label: '建筑模型\u3000' },
+  { value: 'model', label: '游戏模型\u3000' },
 ]
 
 /** 建筑外观: 建筑模型还没实现，先只在本组件里占个位 */
